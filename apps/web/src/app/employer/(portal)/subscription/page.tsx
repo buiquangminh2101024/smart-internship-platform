@@ -81,15 +81,15 @@ export default function EmployerSubscriptionPage() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-8 px-6 py-12">
+    <div className="mx-auto grid w-full max-w-[1240px] gap-8 p-5 text-[15px] sm:p-7">
       <ToastViewport toasts={toasts} onDismiss={dismissToast} />
 
-      <div className="grid gap-1">
+      <div className="animate-fade-up grid gap-1.5">
         <Button as="a" href="/employer/profile" variant="link" className="w-fit">
           ← Quay lại hồ sơ
         </Button>
-        <h1 className="text-2xl font-semibold text-text-strong">Gói dịch vụ</h1>
-        <p className="text-sm text-text-muted">Mua hoặc nâng cấp gói đăng tin tuyển dụng.</p>
+        <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Gói dịch vụ</h1>
+        <p className="text-base text-text-muted">Mua hoặc nâng cấp gói đăng tin tuyển dụng.</p>
       </div>
 
       <SubscriptionStatusCard variant="full" />

@@ -73,8 +73,10 @@ function Metric({ icon, label, children }: { icon: string; label: string; childr
 function Value({ value, unit, children }: { value: string; unit: string; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-baseline gap-2">
-      <span className="text-[26px] leading-[1.1] font-bold text-text-strong tabular-nums">{value}</span>
-      <span className="text-[13px] text-text-muted">{unit}</span>
+      <span className="font-mono text-3xl leading-[1.1] font-extrabold tracking-tight text-text-strong tabular-nums">
+        {value}
+      </span>
+      <span className="text-sm text-text-muted">{unit}</span>
       {children}
     </div>
   );

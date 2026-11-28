@@ -215,11 +215,11 @@ function EmployerJobsContent() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-6 px-6 py-12">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto grid w-full max-w-[1240px] gap-6 p-5 text-[15px] sm:p-7">
+      <div className="animate-fade-up flex flex-wrap items-end justify-between gap-4">
         <div className="grid gap-1">
-          <h1 className="text-2xl font-semibold text-text-strong">Quản lý tin tuyển dụng</h1>
-          <p className="text-sm text-text-muted">Theo dõi và cập nhật trạng thái các vị trí đang mở của bạn.</p>
+          <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Quản lý tin tuyển dụng</h1>
+          <p className="text-base text-text-muted">Theo dõi và cập nhật trạng thái các vị trí đang mở của bạn.</p>
         </div>
         <Button as="a" href="/employer/jobs/new" icon="plus">
           Đăng tin mới

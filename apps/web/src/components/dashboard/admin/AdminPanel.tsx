@@ -10,7 +10,7 @@ import { formatNumber } from "@/lib/dashboard-format";
  */
 
 export const ADMIN_PANEL_CLASS =
-  "min-w-0 rounded-[14px] border border-border-subtle bg-surface-card shadow-[0_1px_2px_rgba(11,31,27,0.05)]";
+  "min-w-0 rounded-2xl border border-border-subtle bg-surface-card shadow-xs";
 
 export function AdminPanel({
   id,

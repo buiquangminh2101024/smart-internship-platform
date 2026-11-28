@@ -63,10 +63,10 @@ function OutreachPageContent() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-6 p-4 text-sm text-text-body sm:p-6">
-      <header>
-        <h1 className="text-[28px] leading-[1.3] font-bold text-text-strong">Lời mời</h1>
-        <p className="mt-1 text-text-muted">Mời ứng viên phù hợp ứng tuyển vào tin của bạn.</p>
+    <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-6 p-5 text-[15px] text-text-body sm:p-7">
+      <header className="animate-fade-up">
+        <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Lời mời</h1>
+        <p className="mt-1.5 text-base text-text-muted">Mời ứng viên phù hợp ứng tuyển vào tin của bạn.</p>
       </header>
 
       {summary.isPending ? (

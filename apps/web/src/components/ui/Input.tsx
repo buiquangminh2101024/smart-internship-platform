@@ -1,4 +1,6 @@
-import { forwardRef, useId } from "react";
+"use client";
+
+import { forwardRef, useId, useState } from "react";
 import type { InputHTMLAttributes } from "react";
 import { Field } from "./Field";
 import { Icon } from "./Icon";
@@ -22,11 +24,15 @@ const sizeClasses: Record<Size, string> = {
 };
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { label, hint, error, required, icon, size = "md", id, className = "", ...rest },
+  { label, hint, error, required, icon, size = "md", id, className = "", type, ...rest },
   ref,
 ) {
   const autoId = useId();
   const inputId = id ?? autoId;
+  const [showPassword, setShowPassword] = useState(false);
+  const isPassword = type === "password";
+  const resolvedType = isPassword && showPassword ? "text" : type;
+
   const inputEl = (
     <div className="relative">
       {icon ? (
@@ -37,6 +43,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       <input
         ref={ref}
         id={inputId}
+        type={resolvedType}
         aria-invalid={!!error}
         aria-describedby={error || hint ? `${inputId}-msg` : undefined}
         // Trình quản lý mật khẩu (LastPass, Dashlane...) tự chèn attribute như
@@ -50,12 +57,24 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           error ? "border-red-400" : "border-border-default",
           sizeClasses[size],
           icon ? "pl-9" : "",
+          isPassword ? "pr-10" : "",
           className,
         ]
           .filter(Boolean)
           .join(" ")}
         {...rest}
       />
+      {isPassword ? (
+        <button
+          type="button"
+          onClick={() => setShowPassword((prev) => !prev)}
+          aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+          aria-pressed={showPassword}
+          className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-strong focus-visible:outline-2 focus-visible:outline-brand-500"
+        >
+          <Icon name={showPassword ? "eye-off" : "eye"} size={18} />
+        </button>
+      ) : null}
     </div>
   );
 

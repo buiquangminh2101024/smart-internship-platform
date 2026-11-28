@@ -130,11 +130,11 @@ function AdminJobReportsView() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-6 px-6 py-10">
+    <div className="mx-auto grid w-full max-w-[1360px] gap-6 p-5 text-[15px] sm:p-7">
       {/* Header */}
-      <div className="grid gap-1">
-        <h1 className="text-2xl font-semibold text-text-strong">Báo cáo tin tuyển dụng vi phạm</h1>
-        <p className="text-sm text-text-muted">
+      <div className="animate-fade-up grid gap-1">
+        <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Báo cáo tin tuyển dụng vi phạm</h1>
+        <p className="text-base text-text-muted">
           Tiếp nhận và xử lý các phản ánh, khiếu nại về tin tuyển dụng có dấu hiệu lừa đảo hoặc vi phạm quy định.
         </p>
       </div>

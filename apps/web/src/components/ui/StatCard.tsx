@@ -58,18 +58,18 @@ export function StatCard(props: StatCardProps) {
 
   if (!isKpi) {
     return (
-      <div className={["flex items-center gap-4 rounded-xl border border-border-subtle bg-white p-4", className].join(" ")}>
+      <div className={["flex items-center gap-4 rounded-2xl border border-border-subtle bg-white p-5 shadow-[0_1px_3px_rgba(13,17,23,0.04)]", className].join(" ")}>
         {icon ? (
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
-            <Icon name={icon} size={20} />
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+            <Icon name={icon} size={22} />
           </span>
         ) : null}
         <div className="grid gap-0.5">
-          <span className="text-2xl font-semibold text-text-strong">
+          <span className="font-mono text-2xl font-extrabold text-text-strong">
             {value}
-            {unit ? <span className="ml-1 text-sm font-normal text-text-muted">{unit}</span> : null}
+            {unit ? <span className="ml-1 font-sans text-sm font-normal text-text-muted">{unit}</span> : null}
           </span>
-          <span className="text-sm text-text-muted">{label}</span>
+          <span className="text-sm font-medium text-text-muted">{label}</span>
         </div>
       </div>
     );
@@ -81,10 +81,10 @@ export function StatCard(props: StatCardProps) {
   // Kích thước theo mẫu bản C (docs/temp/ui-compare): ô icon 32px, nhãn đậm
   // màu muted, số 36px đậm, thẻ padding 16px, phần minh hoạ dính đáy thẻ.
   const cardClass = [
-    "flex flex-col gap-2 rounded-xl border bg-surface-card p-4 text-sm",
+    "flex flex-col gap-2.5 rounded-2xl border bg-surface-card p-5 text-sm shadow-[0_1px_3px_rgba(13,17,23,0.04)]",
     attention ? "border-marigold-300 shadow-[inset_3px_0_0_var(--color-marigold-500)]" : "border-border-subtle",
     cardLink
-      ? `group transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${
+      ? `group transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-6px_rgba(13,17,23,0.09)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${
           attention ? "hover:border-marigold-500" : "hover:border-brand-300"
         }`
       : "",

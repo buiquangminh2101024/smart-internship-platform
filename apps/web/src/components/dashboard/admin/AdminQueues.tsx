@@ -27,9 +27,9 @@ const QUEUE_LINK: Record<Exclude<ModerationQueue, "catalog">, { href: string; ct
 };
 
 const CARD_CLASS =
-  "flex flex-col gap-3 rounded-[14px] border border-border-subtle bg-surface-card p-4 text-left text-sm shadow-[0_1px_2px_rgba(11,31,27,0.05)]";
+  "flex flex-col gap-3.5 rounded-2xl border border-border-subtle bg-surface-card p-5 text-left text-[15px] shadow-xs";
 
-const LINK_CARD_CLASS = `group ${CARD_CLASS} transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none hover:border-brand-300 hover:shadow-[0_4px_14px_rgba(11,31,27,0.07)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500`;
+const LINK_CARD_CLASS = `group ${CARD_CLASS} transition-all duration-200 motion-reduce:transition-none hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-[0_12px_32px_-8px_rgba(217,119,6,0.14)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500`;
 
 function segmentsOf(queue: ModerationQueue, queues: AdminDashboardOverview["queues"]): SplitSegment[] {
   if (queue === "jobPosts") {
@@ -162,8 +162,10 @@ function QueueCardBody({
       </span>
       <span className="flex items-end gap-3">
         <span>
-          <span className="text-[32px] leading-none font-bold text-text-strong tabular-nums">{formatNumber(total)}</span>
-          <span className="ml-1 text-[13px] text-text-muted">{meta.unit}</span>
+          <span className="font-mono text-4xl leading-none font-extrabold tracking-tight text-text-strong tabular-nums">
+            {formatNumber(total)}
+          </span>
+          <span className="ml-1.5 text-sm text-text-muted">{meta.unit}</span>
         </span>
         <span className="ml-auto text-right leading-[1.3]">
           <span className="block text-xs text-text-muted">Chờ lâu nhất</span>
