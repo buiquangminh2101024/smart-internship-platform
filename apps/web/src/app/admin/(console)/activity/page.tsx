@@ -445,15 +445,14 @@ function AdminActivityView() {
   const hasFilters = countActiveFilters(filters) > 0;
 
   return (
-    // Admin bản D: số dùng font chữ thường + `tabular-nums`, không mono (như dashboard).
-    <div className="mx-auto grid w-full max-w-[1360px] content-start gap-5 p-4 text-sm text-text-body [--font-num:var(--font-sans)] sm:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+    <div className="mx-auto grid w-full max-w-[1360px] content-start gap-6 p-5 text-[15px] text-text-body sm:p-7">
+      <header className="animate-fade-up flex flex-wrap items-start justify-between gap-4">
         <div className="grid min-w-0 gap-1">
-          <h1 className="text-2xl font-semibold text-text-strong">Nhật ký hoạt động</h1>
-          <p className="text-sm text-text-muted">
+          <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Nhật ký hoạt động</h1>
+          <p className="text-base text-text-muted">
             {total !== undefined ? (
               <>
-                <b className="text-text-strong tabular-nums">{formatNumber(total)}</b> hoạt động
+                <b className="font-mono text-text-strong tabular-nums">{formatNumber(total)}</b> hoạt động
               </>
             ) : (
               "Đang đếm hoạt động"

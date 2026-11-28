@@ -93,10 +93,10 @@ export default function AdminEducationCatalogPage() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-6 px-6 py-12">
-      <div className="grid gap-1">
-        <h1 className="text-2xl font-semibold text-text-strong">Danh mục học vấn</h1>
-        <p className="text-sm text-text-muted">
+    <div className="mx-auto grid w-full max-w-[1360px] gap-6 p-5 text-[15px] sm:p-7">
+      <div className="animate-fade-up grid gap-1">
+        <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Danh mục học vấn</h1>
+        <p className="text-base text-text-muted">
           Trường và ngành do ứng viên đề xuất (thường từ CV). Duyệt nếu là mục mới hợp lệ, sửa tên &amp; duyệt nếu tên
           chưa chuẩn, gộp nếu trùng với mục đã có, hoặc từ chối nếu không hợp lệ.
         </p>

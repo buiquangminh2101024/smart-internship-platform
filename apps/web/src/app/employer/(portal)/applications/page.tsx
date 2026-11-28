@@ -442,13 +442,13 @@ function ApplicationsPageContent() {
   }
 
   const header = (subtitle: string | null) => (
-    <header>
-      <h1 className="text-[28px] leading-[1.3] font-bold text-text-strong">Ứng viên</h1>
-      <p className="mt-1 min-h-[1.5em] text-text-muted">{subtitle}</p>
+    <header className="animate-fade-up">
+      <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Ứng viên</h1>
+      <p className="mt-1.5 min-h-[1.5em] text-base text-text-muted">{subtitle}</p>
     </header>
   );
 
-  const shell = "mx-auto flex w-full max-w-[1240px] flex-col gap-5 p-4 text-sm text-text-body sm:p-6";
+  const shell = "mx-auto flex w-full max-w-[1240px] flex-col gap-6 p-5 text-[15px] text-text-body sm:p-7";
 
   if (list.isPending || jobNotFound) {
     return (

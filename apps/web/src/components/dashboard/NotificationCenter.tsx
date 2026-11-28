@@ -42,8 +42,8 @@ const ALL_TAB = { label: "Tất cả", icon: "inbox" };
 const SKIN = {
   employer: {
     body: "grid grid-cols-1 gap-4 @xl:grid-cols-[220px_minmax(0,1fr)] @xl:gap-6",
-    tabs: "flex gap-1 overflow-x-auto border-b border-border-subtle pb-2 @xl:flex-col @xl:overflow-visible @xl:border-r @xl:border-b-0 @xl:pr-4 @xl:pb-0",
-    tab: "h-10 rounded-lg px-3 font-semibold",
+    tabs: "flex flex-wrap gap-1.5 border-b border-border-subtle pb-3 @xl:flex-col @xl:flex-nowrap @xl:border-r @xl:border-b-0 @xl:pr-4 @xl:pb-0",
+    tab: "h-9 rounded-lg px-2.5 text-[13px] font-semibold @xl:h-10 @xl:px-3 @xl:text-sm",
     tabActive: "bg-brand-50 text-brand-700 @xl:shadow-[inset_3px_0_0_var(--color-brand-600)]",
     list: "flex flex-col gap-2",
     item: "rounded-[10px] border px-4 py-3.5",

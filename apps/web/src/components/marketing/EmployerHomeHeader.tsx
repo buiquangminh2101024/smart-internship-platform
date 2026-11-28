@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { useEmployerAuthStore, useCurrentUser } from "@/stores/auth-store";
 import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
 
 const NAV_LINKS = [
   { label: "Vì sao chọn InternHub", href: "/employer" },
@@ -33,17 +34,26 @@ export function EmployerHomeHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border-subtle bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-4 px-6 sm:gap-8">
-        <Link href="/employer" className="flex shrink-0 items-center gap-2 text-lg font-semibold text-indigo-700">
-          InternHub
-          <span className="hidden rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700 md:inline">Doanh nghiệp</span>
+    <header data-role="employer" className="sticky top-0 z-30 border-b border-border-subtle bg-white/90 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:gap-8 sm:px-6">
+        <Link href="/employer" className="flex shrink-0 items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-white shadow-xs">
+            <Icon name="layers" size={18} />
+          </span>
+          <span className="text-[18px] font-extrabold tracking-tight text-text-strong">
+            Intern<span className="text-brand-500">Hub</span>
+          </span>
+          <span className="hidden rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700 md:inline">
+            Doanh nghiệp
+          </span>
         </Link>
-        {/* Màn hình hẹp không đủ chỗ cho menu (trang từng rộng ~800px ở 375px) — ẩn như CandidateHomeHeader.
-            Hiện từ xl: ở 1024px các link bị xuống dòng. */}
-        <nav className="hidden flex-1 gap-6 xl:flex" aria-label="Điều hướng doanh nghiệp">
+        <nav className="hidden flex-1 gap-1 xl:flex" aria-label="Điều hướng doanh nghiệp">
           {NAV_LINKS.map((link) => (
-            <Link key={link.label} href={link.href} className="text-sm text-text-body hover:text-indigo-700">
+            <Link
+              key={link.label}
+              href={link.href}
+              className="rounded-lg px-3.5 py-2 text-[15px] font-medium text-text-body transition-colors hover:bg-surface-hover hover:text-brand-600"
+            >
               {link.label}
             </Link>
           ))}
@@ -69,7 +79,7 @@ export function EmployerHomeHeader() {
             <Button as="a" href="/login?role=EMPLOYER" variant="ghost">
               Đăng nhập<span className="hidden md:inline"> nhà tuyển dụng</span>
             </Button>
-            <Button as="a" href="/register?role=EMPLOYER" className="!bg-indigo-600 hover:!bg-indigo-700">
+            <Button as="a" href="/register?role=EMPLOYER">
               Đăng tin<span className="hidden md:inline"> miễn phí</span>
             </Button>
           </div>

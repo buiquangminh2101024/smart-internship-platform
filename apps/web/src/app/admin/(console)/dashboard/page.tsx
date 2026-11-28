@@ -65,15 +65,18 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <div className="@container mx-auto grid w-full max-w-[1360px] grid-cols-1 content-start gap-6 p-4 text-sm text-text-body [--font-num:var(--font-sans)] sm:p-6">
-      <header className="flex flex-wrap items-end gap-4">
+    <div className="@container mx-auto grid w-full max-w-[1360px] grid-cols-1 content-start gap-7 p-5 text-[15px] text-text-body sm:p-7">
+      <header className="animate-fade-up flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-60 flex-1">
-          <h1 className="text-2xl leading-[1.25] font-bold text-text-strong">Tổng quan</h1>
-          <p className="mt-1 text-text-muted">
+          <span className="text-xs font-bold tracking-wider text-brand-600 uppercase">Hệ thống quản trị</span>
+          <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-text-strong sm:text-4xl">Tổng quan</h1>
+          <p className="mt-1.5 text-base text-text-muted">
             {overview.data ? (
               <>
-                <b className="text-text-strong tabular-nums">{formatNumber(pendingTotal)}</b> mục chờ duyệt · cập nhật lúc{" "}
-                {formatVnTime(overview.dataUpdatedAt)} ngày {formatVnDate(overview.dataUpdatedAt)}
+                <b className="font-mono text-text-strong tabular-nums">{formatNumber(pendingTotal)}</b> mục chờ duyệt · cập nhật lúc{" "}
+                <span className="font-mono text-sm">
+                  {formatVnTime(overview.dataUpdatedAt)} ngày {formatVnDate(overview.dataUpdatedAt)}
+                </span>
               </>
             ) : (
               "Hàng chờ kiểm duyệt và số liệu nền tảng"

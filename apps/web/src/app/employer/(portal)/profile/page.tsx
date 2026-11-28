@@ -97,10 +97,10 @@ export default function EmployerProfilePage() {
   const status = company ? STATUS_LABEL[company.verificationStatus] : undefined;
 
   return (
-    <div className="mx-auto grid w-full max-w-2xl gap-6 px-6 py-12">
-      <div className="grid gap-1">
-        <h1 className="text-2xl font-semibold text-text-strong">Thông tin tài khoản</h1>
-        <p className="text-sm text-text-muted">{user?.email}</p>
+    <div className="mx-auto grid w-full max-w-3xl gap-6 p-5 text-[15px] sm:p-7">
+      <div className="animate-fade-up grid gap-1.5">
+        <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Thông tin tài khoản</h1>
+        <p className="text-base text-text-muted">{user?.email}</p>
       </div>
 
       {company ? (

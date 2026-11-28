@@ -286,11 +286,11 @@ function AdminJobQueue() {
     status === "PENDING" ? EMPTY_TEXT[band ?? "ALL_PENDING"] : EMPTY_TEXT.OTHER;
 
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-12 sm:px-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="mx-auto grid w-full max-w-[1360px] gap-6 p-5 text-[15px] sm:p-7">
+      <div className="animate-fade-up flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
-          <h1 className="text-2xl font-semibold text-text-strong">Kiểm duyệt tin tuyển dụng</h1>
-          <p className="text-sm text-text-muted">Xem và xử lý các tin tuyển dụng cần kiểm duyệt.</p>
+          <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Kiểm duyệt tin tuyển dụng</h1>
+          <p className="text-base text-text-muted">Xem và xử lý các tin tuyển dụng cần kiểm duyệt.</p>
         </div>
         <JobQualityLegendButton size="md" />
       </div>

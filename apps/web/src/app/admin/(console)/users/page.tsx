@@ -238,11 +238,10 @@ function AdminUsersView() {
   }
 
   return (
-    // Admin bản D: số dùng font chữ thường + `tabular-nums`, không mono (như dashboard).
-    <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-8 [--font-num:var(--font-sans)] sm:px-6 sm:py-12">
-      <div className="grid gap-1">
-        <h1 className="text-2xl font-semibold text-text-strong">Người dùng</h1>
-        <p className="text-sm text-text-muted">
+    <div className="mx-auto grid w-full max-w-[1360px] gap-6 p-5 text-[15px] sm:p-7">
+      <div className="animate-fade-up grid gap-1">
+        <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Người dùng</h1>
+        <p className="text-base text-text-muted">
           Tìm tài khoản, xem chi tiết, khoá tài khoản vi phạm và mở khoá khi đã xử lý xong. Chọn nhiều người để khoá
           hoặc mở khoá cùng lúc. Tài khoản quản trị không khoá được ở đây.
         </p>

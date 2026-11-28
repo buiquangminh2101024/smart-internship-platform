@@ -30,8 +30,11 @@ export default function AdminCompaniesPage() {
   });
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-6 px-6 py-12">
-      <h1 className="text-2xl font-semibold text-text-strong">Quản lý công ty</h1>
+    <div className="mx-auto grid w-full max-w-[1360px] gap-6 p-5 text-[15px] sm:p-7">
+      <div className="animate-fade-up grid gap-1">
+        <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Quản lý công ty</h1>
+        <p className="text-base text-text-muted">Xác minh hồ sơ doanh nghiệp và quản lý trạng thái hoạt động.</p>
+      </div>
 
       <div className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (

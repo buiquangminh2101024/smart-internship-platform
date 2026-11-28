@@ -56,8 +56,7 @@ export function HiringProgressPanel() {
         </div>
       ) : (
         <>
-          <WideTable items={items} />
-          <NarrowList items={items} />
+          <ProgressCardList items={items} />
           <div className="border-t border-border-subtle pt-3">
             <FootLink href={PUBLISHED_HREF}>Xem tất cả {formatNumber(totals.publishedJobs)} tin đang hiển thị</FootLink>
           </div>
@@ -85,129 +84,83 @@ function Summary({ data }: { data: EmployerHiringProgress }) {
   );
 }
 
-/** Bảng cho vùng nội dung rộng (≥ @4xl): 7 cột không vừa ở @2xl như bảng cũ. */
-function WideTable({ items }: { items: HiringProgressItem[] }) {
+/** Danh sách thẻ tiến độ tuyển theo tin (đồng bộ layout employer-portal-showcase, không tràn cột). */
+function ProgressCardList({ items }: { items: HiringProgressItem[] }) {
   return (
-    <div className="hidden @4xl:block">
-      <table className="w-full table-fixed text-left">
-        <thead className="text-text-muted">
-          <tr className="border-b border-border-subtle">
-            <th scope="col" className="w-auto py-2 pr-4 font-medium">
-              Tin tuyển dụng
-            </th>
-            <th scope="col" className="w-36 py-2 pr-4 font-medium">
-              Phù hợp
-            </th>
-            <th scope="col" className="w-20 py-2 pr-4 text-right font-medium">
-              Đã mời
-            </th>
-            <th scope="col" className="w-24 py-2 pr-4 text-right font-medium">
-              Nhận lời
-            </th>
-            <th scope="col" className="w-24 py-2 pr-4 text-right font-medium">
-              Phỏng vấn
-            </th>
-            <th scope="col" className="w-40 py-2 pr-4 font-medium">
-              Đã tuyển
-            </th>
-            <th scope="col" className="w-28 py-2 text-right font-medium">
-              Hạn nộp
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.jobPostId} className="border-b border-border-subtle align-top last:border-b-0">
-              <td className="py-3 pr-4">
-                <JobLink item={item} />
-              </td>
-              <td className="py-3 pr-4">
-                <Matched item={item} />
-              </td>
-              <td className="py-3 pr-4 text-right">
-                <Num>{formatNumber(item.invited)}</Num>
-              </td>
-              <td className="py-3 pr-4 text-right">
-                <Num>{formatNumber(item.acceptedInvitations)}</Num>
-              </td>
-              <td className="py-3 pr-4 text-right">
-                <Num>{formatNumber(item.interviewing)}</Num>
-              </td>
-              <td className="py-3 pr-4">
-                <div className="flex items-center gap-2">
-                  <Hired item={item} />
-                  <Bar item={item} />
-                </div>
-                <div className="mt-1">
-                  <AutoOutreachHint item={item} />
-                </div>
-              </td>
-              <td className="py-3 text-right">
-                <Deadline item={item} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** Danh sách cho vùng hẹp (< @4xl): mỗi tin một thẻ, không cuộn ngang. */
-function NarrowList({ items }: { items: HiringProgressItem[] }) {
-  return (
-    <ul className="grid @4xl:hidden">
+    <ul className="grid gap-3">
       {items.map((item) => (
-        <li key={item.jobPostId} className="grid gap-1.5 border-b border-border-subtle py-3 first:pt-0 last:border-b-0">
-          <div className="flex items-baseline justify-between gap-3">
-            <div className="min-w-0">
-              <JobLink item={item} />
+        <li
+          key={item.jobPostId}
+          className="grid gap-3 rounded-xl border border-border-subtle bg-surface-page/50 p-4 transition-colors hover:border-brand-200 hover:bg-white"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-success-700">
+                <span aria-hidden className="h-2 w-2 rounded-full bg-success-600" />
+                Đang hiển thị
+              </span>
+              <span aria-hidden className="text-border-default">·</span>
+              <Deadline item={item} />
             </div>
-            <span className="shrink-0 whitespace-nowrap text-text-muted">
-              Đã tuyển <Hired item={item} />
-            </span>
+            <div className="flex items-center gap-3 text-xs">
+              <AutoOutreachHint item={item} />
+              <Link
+                href={`/employer/jobs/${item.jobPostId}`}
+                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-white px-2.5 py-1 font-semibold text-text-strong transition-colors hover:border-brand-300 hover:text-brand-700"
+              >
+                Quản lý
+              </Link>
+            </div>
           </div>
-          <p className="flex flex-wrap gap-x-1.5 text-text-muted">
-            <MatchedCount
-              jobId={item.jobPostId}
-              matched={item.matched}
-              matchedApplied={item.matchedApplied}
-              pending={item.matchScoresAt === null}
-              label="Phù hợp"
-              linked={item.ownedByViewer}
-            />
-            <span aria-hidden>·</span>
-            <span>
-              Đã mời <Num>{formatNumber(item.invited)}</Num>
-            </span>
-            <span aria-hidden>·</span>
-            <span>
-              Nhận lời <Num>{formatNumber(item.acceptedInvitations)}</Num>
-            </span>
-            <span aria-hidden>·</span>
-            <span>
-              Phỏng vấn <Num>{formatNumber(item.interviewing)}</Num>
-            </span>
-          </p>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <Deadline item={item} />
-            <AutoOutreachHint item={item} />
+
+          <div className="min-w-0">
+            <Link
+              href={`/employer/jobs/${item.jobPostId}`}
+              className="block truncate text-[15px] font-bold text-text-strong hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+              title={item.title}
+            >
+              {item.title}
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 border-t border-border-subtle/70 pt-3 sm:grid-cols-5">
+            <div className="grid gap-0.5">
+              <span className="text-xs whitespace-nowrap text-text-muted">Phù hợp</span>
+              <div className="text-sm">
+                <Matched item={item} />
+              </div>
+            </div>
+            <div className="grid gap-0.5">
+              <span className="text-xs whitespace-nowrap text-text-muted">Đã mời</span>
+              <span className="font-mono text-base font-bold text-text-strong tabular-nums">
+                {formatNumber(item.invited)}
+              </span>
+            </div>
+            <div className="grid gap-0.5">
+              <span className="text-xs whitespace-nowrap text-text-muted">Nhận lời</span>
+              <span className="font-mono text-base font-bold text-text-strong tabular-nums">
+                {formatNumber(item.acceptedInvitations)}
+              </span>
+            </div>
+            <div className="grid gap-0.5">
+              <span className="text-xs whitespace-nowrap text-text-muted">Phỏng vấn</span>
+              <span className="font-mono text-base font-bold text-text-strong tabular-nums">
+                {formatNumber(item.interviewing)}
+              </span>
+            </div>
+            <div className="col-span-2 grid gap-1 sm:col-span-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs whitespace-nowrap text-text-muted">Đã tuyển</span>
+                <span className="text-sm">
+                  <Hired item={item} />
+                </span>
+              </div>
+              <Bar item={item} />
+            </div>
           </div>
         </li>
       ))}
     </ul>
-  );
-}
-
-function JobLink({ item }: { item: HiringProgressItem }) {
-  return (
-    <Link
-      href={`/employer/jobs/${item.jobPostId}`}
-      className="block truncate font-medium text-text-strong hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-      title={item.title}
-    >
-      {item.title}
-    </Link>
   );
 }
 

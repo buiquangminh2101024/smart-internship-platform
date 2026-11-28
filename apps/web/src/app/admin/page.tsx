@@ -68,20 +68,23 @@ export default function AdminLoginPage({ searchParams }: { searchParams: Promise
 
   if (user?.role === "ADMIN") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-plum-800 px-6">
-        <div className="grid w-full max-w-sm gap-4 rounded-2xl border border-white/10 bg-white p-8 text-center shadow-lg">
-          <h1 className="text-xl font-semibold text-text-strong">Đã đăng nhập</h1>
+      <div data-role="admin" className="dot-pattern flex min-h-screen items-center justify-center bg-[#0d1117] px-6">
+        <div className="animate-fade-up grid w-full max-w-sm gap-4 rounded-2xl border border-white/10 bg-white p-8 text-center shadow-2xl">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500 text-white shadow-sm">
+            <span className="font-mono text-lg font-extrabold">IH</span>
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-text-strong">Đã đăng nhập</h1>
           <p className="text-sm text-text-muted">Bạn đang đăng nhập với tư cách Admin ({user.email}).</p>
-          <Button as="a" href="/admin/dashboard">
+          <Button as="a" href="/admin/dashboard" fullWidth>
             Tổng quan
           </Button>
-          <Button as="a" href="/admin/companies" variant="secondary">
+          <Button as="a" href="/admin/companies" variant="secondary" fullWidth>
             Quản lý công ty
           </Button>
-          <Button as="a" href="/admin/jobs" variant="secondary">
+          <Button as="a" href="/admin/jobs" variant="secondary" fullWidth>
             Kiểm duyệt tin tuyển dụng
           </Button>
-          <Button variant="secondary" onClick={handleLogout}>
+          <Button variant="ghost" onClick={handleLogout} fullWidth>
             Đăng xuất
           </Button>
         </div>
@@ -90,13 +93,16 @@ export default function AdminLoginPage({ searchParams }: { searchParams: Promise
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-plum-800 px-6">
+    <div data-role="admin" className="dot-pattern flex min-h-screen items-center justify-center bg-[#0d1117] px-6">
       <form
         onSubmit={handleSubmit}
-        className="grid w-full max-w-sm gap-5 rounded-2xl border border-white/10 bg-white p-8 shadow-lg"
+        className="animate-fade-up grid w-full max-w-sm gap-5 rounded-2xl border border-white/10 bg-white p-8 shadow-2xl"
       >
-        <div className="grid gap-1 text-center">
-          <h1 className="text-xl font-semibold text-text-strong">Quản trị hệ thống</h1>
+        <div className="grid gap-1.5 text-center">
+          <span className="mx-auto mb-1 inline-flex w-fit items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">
+            Admin Console
+          </span>
+          <h1 className="text-2xl font-extrabold tracking-tight text-text-strong">Quản trị hệ thống</h1>
           <p className="text-sm text-text-muted">Đăng nhập bằng tài khoản Admin</p>
         </div>
         {passwordChanged ? <PasswordChangedNote /> : null}
