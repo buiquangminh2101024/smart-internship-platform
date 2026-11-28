@@ -77,10 +77,14 @@ export function EmployerHomeHeader() {
         ) : (
           <div className="ml-auto flex items-center gap-2">
             <Button as="a" href="/login?role=EMPLOYER" variant="ghost">
-              Đăng nhập<span className="hidden md:inline"> nhà tuyển dụng</span>
+              <span>
+                Đăng nhập<span className="hidden md:inline"> nhà tuyển dụng</span>
+              </span>
             </Button>
             <Button as="a" href="/register?role=EMPLOYER">
-              Đăng tin<span className="hidden md:inline"> miễn phí</span>
+              <span>
+                Đăng tin<span className="hidden md:inline"> miễn phí</span>
+              </span>
             </Button>
           </div>
         )}

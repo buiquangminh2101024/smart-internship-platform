@@ -41,7 +41,7 @@ export function HeroSearchBar() {
       <select
         value={cityId}
         onChange={(e) => setCityId(e.target.value)}
-        className="h-11 w-full flex-1 rounded-xl border border-transparent bg-transparent px-3 text-[15px] font-medium text-text-body outline-none transition-colors hover:bg-surface-hover focus:bg-white"
+        className="h-11 w-full flex-1 rounded-xl border border-transparent bg-transparent px-3 text-[15px] font-medium text-text-body cursor-pointer outline-none transition-colors hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-brand-500/40"
       >
         <option value="">Tất cả khu vực</option>
         {(cities ?? []).map((city) => (

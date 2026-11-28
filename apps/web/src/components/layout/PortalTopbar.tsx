@@ -38,14 +38,14 @@ export function buildCrumbs(pathname: string, root: Crumb, labels: Record<string
 /** Logo kèm nhãn khu vực — dùng chung cho topbar và phần đầu `MobileNavDrawer`. */
 export function PortalLogo({ homeHref, roleLabel }: { homeHref: string; roleLabel: string }) {
   return (
-    <Link href={homeHref} className="flex flex-none items-center gap-2.5 whitespace-nowrap">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-white shadow-xs">
+    <Link href={homeHref} className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
+      <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-brand-500 text-white shadow-xs">
         <Icon name="layers" size={18} />
       </span>
       <span className="text-[17px] font-extrabold tracking-tight text-text-strong">
         Intern<span className="text-brand-500">Hub</span>
       </span>
-      <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">{roleLabel}</span>
+      <span className="min-w-0 truncate rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">{roleLabel}</span>
     </Link>
   );
 }

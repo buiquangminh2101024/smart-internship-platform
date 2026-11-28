@@ -166,13 +166,13 @@ export function MobileNavDrawer({
         inert={!open}
         onKeyDown={handleKeyDown}
         onClick={handleClick}
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85%] flex-col border-r border-l-[3px] border-border-subtle border-l-brand-500 bg-surface-card shadow-[0_10px_30px_rgba(11,31,27,0.18)] motion-reduce:[transition:none] lg:hidden ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-80 max-w-[88%] flex-col border-r border-l-[3px] border-border-subtle border-l-brand-500 bg-surface-card shadow-[0_10px_30px_rgba(11,31,27,0.18)] motion-reduce:[transition:none] lg:hidden ${
           open
             ? "visible translate-x-0 [transition:translate_200ms_cubic-bezier(0.2,0.8,0.2,1)]"
             : "invisible -translate-x-full [transition:translate_200ms_cubic-bezier(0.2,0.8,0.2,1),visibility_0s_linear_200ms]"
         }`}
       >
-        <div className="flex h-16 flex-none items-center justify-between gap-2 border-b border-border-subtle pr-3 pl-4">
+        <div className="flex h-16 flex-none items-center justify-between gap-3 border-b border-border-subtle pr-4 pl-4">
           <PortalLogo homeHref={homeHref} roleLabel={roleLabel} />
           <button
             ref={closeButtonRef}
