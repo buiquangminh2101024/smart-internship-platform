@@ -178,7 +178,7 @@ export function EmployerPortalShell({ children }: { children: ReactNode }) {
               Đăng tin mới
             </Button>
           }
-          roleLabel="Doanh nghiệp"
+          roleLabel="HR Portal"
           homeHref="/employer/dashboard"
           userEmail={user?.email}
           accountHref="/employer/profile"

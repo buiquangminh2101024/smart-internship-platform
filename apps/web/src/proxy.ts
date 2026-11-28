@@ -20,6 +20,8 @@ const EMPLOYER_PROFILE_PATH = "/employer/profile";
 const EMPLOYER_DASHBOARD_PATH = "/employer/dashboard";
 
 const CANDIDATE_ONLY_PREFIXES = [
+  "/dashboard",
+  "/notifications",
   "/profile",
   "/cv",
   "/applications",

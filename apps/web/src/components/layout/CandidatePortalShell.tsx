@@ -54,7 +54,8 @@ export function CandidatePortalShell({ children }: { children: ReactNode }) {
       // Xóa session phía client ngay cả khi yêu cầu logout thất bại.
     } finally {
       useCandidateAuthStore.getState().clear();
-      router.refresh();
+      // Đang ở trang cần đăng nhập ⇒ về landing; `refresh()` giữ nguyên trang với dữ liệu rỗng.
+      router.replace("/");
     }
   }
 

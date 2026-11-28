@@ -136,10 +136,10 @@ export function SideNavList({ items, size = "rail" }: { items: SideNavItem[]; si
  */
 export function SideNav({ items, header, footer }: SideNavProps) {
   return (
-    <nav className="hidden w-64 flex-none flex-col gap-1.5 border-r border-border-subtle bg-surface-card px-3 py-4 lg:flex">
+    <nav className="sticky top-0 hidden h-screen w-64 flex-none flex-col gap-1.5 self-start border-r border-border-subtle bg-surface-card px-3 py-4 lg:flex">
       {header ? <div className="px-1.5 pb-3">{header}</div> : null}
 
-      <div className="flex flex-1 flex-col gap-1">
+      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         <SideNavList items={items} />
       </div>
 
