@@ -665,6 +665,12 @@ export interface SubscriptionPlan {
   durationDays: number;
   price: number;
   isActive: boolean;
+  /** AD-30 — lượt tăng hiển thị mỗi kỳ gói và số ngày mỗi lượt (làm mới không có số ngày). */
+  featuredQuota: number;
+  featuredDays: number;
+  urgentQuota: number;
+  urgentDays: number;
+  refreshQuota: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -725,6 +731,11 @@ export interface CreateSubscriptionPlanRequest {
   jobPostQuota: number;
   durationDays: number;
   price: number;
+  featuredQuota?: number;
+  featuredDays?: number;
+  urgentQuota?: number;
+  urgentDays?: number;
+  refreshQuota?: number;
 }
 
 export interface UpdateSubscriptionPlanRequest {
@@ -734,6 +745,121 @@ export interface UpdateSubscriptionPlanRequest {
   durationDays?: number;
   price?: number;
   isActive?: boolean;
+  featuredQuota?: number;
+  featuredDays?: number;
+  urgentQuota?: number;
+  urgentDays?: number;
+  refreshQuota?: number;
+}
+
+// ─── Tăng hiển thị tin (AD-30) ──────────────────────────────────────────────
+// docs/06-backend/job-promotions/PLAN.md. Đợt 1: lượt chỉ lấy từ gói (PLAN);
+// trường mua lẻ có sẵn để đợt 2 không đổi hợp đồng API, đợt 1 luôn bằng 0.
+
+export type JobPromotionType = "FEATURED" | "URGENT" | "REFRESH";
+export type JobPromotionSource = "PLAN" | "PURCHASE";
+
+/** Mã lỗi 409 của POST /employer/job-posts/:id/promotions (`error.code`). */
+export type JobPromotionErrorCode =
+  | "JOB_NOT_PUBLISHED"
+  | "PROMOTION_ALREADY_ACTIVE"
+  /** Kèm `data.availableAt` (ISO) — lúc làm mới lại được. */
+  | "REFRESH_TOO_SOON"
+  | "QUALITY_TOO_LOW"
+  | "PROMOTION_QUOTA_EXHAUSTED";
+
+export interface JobPromotionBalanceItem {
+  type: JobPromotionType;
+  planTotal: number;
+  planUsed: number;
+  /** Đợt 2 — tổng lượt mua lẻ còn hiệu lực; đợt 1 luôn 0. */
+  purchased: number;
+  purchasedUsed: number;
+  remaining: number;
+  /** Số ngày hiệu lực của lượt kế tiếp; null với làm mới hoặc khi hết lượt. */
+  nextDurationDays: number | null;
+}
+
+/** GET /employers/company/promotions/balance. */
+export interface JobPromotionBalanceDto {
+  /** null = không có gói ACTIVE (dùng thử / hết gói) ⇒ mọi số dư bằng 0. */
+  subscriptionId: string | null;
+  planName: string | null;
+  /** Lượt hết hạn cùng gói. */
+  subscriptionEndsAt: string | null;
+  /** Luôn đủ 3 loại, thứ tự FEATURED, URGENT, REFRESH. */
+  items: JobPromotionBalanceItem[];
+}
+
+export interface JobPromotionDto {
+  id: string;
+  jobPostId: string;
+  type: JobPromotionType;
+  source: JobPromotionSource;
+  startAt: string;
+  /** null với làm mới. */
+  endAt: string | null;
+  /** Email người dùng lượt (Employer không có trường tên riêng). */
+  employerEmail: string;
+  createdAt: string;
+}
+
+export interface ApplyJobPromotionRequest {
+  type: JobPromotionType;
+}
+
+/** Cột tăng hiển thị của tin sau khi dùng lượt. */
+export interface JobPostPromotionState {
+  /** Chỉ khác null khi còn hiệu lực. */
+  featuredUntil: string | null;
+  urgentUntil: string | null;
+  listedAt: string | null;
+  /** Lần làm mới gần nhất; null = chưa làm mới lần nào. */
+  lastRefreshAt: string | null;
+  /** Lúc làm mới lại được (lần gần nhất + 24 giờ); null = làm mới được ngay. */
+  refreshAvailableAt: string | null;
+}
+
+/** 201 của POST /employer/job-posts/:id/promotions. */
+export interface ApplyJobPromotionResponse {
+  promotion: JobPromotionDto;
+  jobPost: JobPostPromotionState & { id: string };
+  balance: JobPromotionBalanceDto;
+}
+
+/** Trung bình mỗi ngày trong một khoảng (ngày theo giờ Việt Nam). */
+export interface JobPromotionPeriodStats {
+  days: number;
+  viewsPerDay: number;
+  applicationsPerDay: number;
+}
+
+export interface JobPromotionStatsItem extends JobPromotionDto {
+  /** Còn hiệu lực (nổi bật / tuyển gấp); làm mới luôn false. */
+  isActive: boolean;
+  /** null = tin hiển thị chưa đủ 1 ngày trước lúc dùng ⇒ "chưa đủ dữ liệu để so sánh". */
+  before: JobPromotionPeriodStats | null;
+  /** Làm mới: 3 ngày kể từ lúc làm mới. */
+  during: JobPromotionPeriodStats;
+  /** Chỉ nổi bật: tổng lượt xuất hiện / bấm từ khối nổi bật trong khoảng "trong". */
+  featuredImpressions: number | null;
+  featuredClicks: number | null;
+  /** clicks / impressions (0–1); null khi chưa có lượt xuất hiện hoặc không phải nổi bật. */
+  featuredClickRate: number | null;
+}
+
+/** GET /employer/job-posts/:id/promotions — mới nhất trước. */
+export interface JobPostPromotionsDto extends JobPostPromotionState {
+  jobPostId: string;
+  items: JobPromotionStatsItem[];
+}
+
+/** GET /job-posts/featured. */
+export interface FeaturedJobPostsQuery {
+  cityId?: string;
+  industryId?: string;
+  /** Mặc định 6, tối đa 12. */
+  limit?: number;
 }
 
 // ─── Job Posts (Phase 6) ─────────────────────────────────────────────────
@@ -788,6 +914,11 @@ export interface JobPost {
   industryId: string | null;
   industryName: string | null;
   publishedAt: string | null;
+  /** AD-30 — thứ tự /jobs: = publishedAt lúc đăng, = lúc làm mới khi dùng lượt làm mới. */
+  listedAt: string | null;
+  /** AD-30 — chỉ khác null khi còn hiệu lực. */
+  featuredUntil: string | null;
+  urgentUntil: string | null;
   expiresAt: string | null;
   closedAt: string | null;
   viewCount: number;
@@ -836,7 +967,8 @@ export interface JobPost {
 export type JobQualityBand = "SUGGEST_APPROVE" | "NEEDS_REVIEW" | "SUGGEST_REJECT";
 
 /** Vì sao tin được chấm lần gần nhất. */
-export type JobQualityScoredReason = "SUBMITTED" | "COMPANY_EVENT" | "PUBLISHED_EDIT" | "MANUAL" | "SCRIPT";
+/** `PROMOTION` (AD-30) — tin chưa có điểm, được chấm khi nhà tuyển dụng đặt nổi bật. */
+export type JobQualityScoredReason = "SUBMITTED" | "COMPANY_EVENT" | "PUBLISHED_EDIT" | "MANUAL" | "SCRIPT" | "PROMOTION";
 
 export type JobQualityCriterionKey = "COMPLETENESS" | "CONTENT" | "TRANSPARENCY" | "INTERNSHIP_FIT" | "RISK" | "COMPANY";
 
@@ -1444,6 +1576,8 @@ export interface JobPostSearchQuery {
   experience?: JobPostExperienceFilter;
   /** `disclosed` = có ghi mức lương; `negotiable` = thoả thuận. */
   salaryKind?: JobPostSalaryKind;
+  /** AD-30 — "Chỉ tin tuyển gấp" (`urgent=1` trên URL); chỉ nhận 1. */
+  urgent?: 1;
   /** `match` chỉ có tác dụng khi đăng nhập vai trò ứng viên; khách luôn `newest`. */
   sort?: JobPostSort;
   /** "Chỉ tin phù hợp với tôi" — chỉ nhận 70, chỉ có tác dụng khi đăng nhập vai trò ứng viên. */
@@ -2179,6 +2313,9 @@ export interface HiringProgressItem {
   ownedByViewer: boolean;
   /** ISO. null ⇒ tin chưa được chấm lần nào (vừa đăng, đang chấm). */
   matchScoresAt: string | null;
+  /** AD-30 — chỉ khác null khi còn hiệu lực. */
+  featuredUntil: string | null;
+  urgentUntil: string | null;
 }
 
 /** GET /employer/dashboard/hiring-progress — số liệu của cả công ty. */

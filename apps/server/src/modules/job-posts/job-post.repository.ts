@@ -68,6 +68,8 @@ export interface JobPostWriteData {
   requirementsConfirmedAt?: Date | null;
   status?: JobPostStatus;
   publishedAt?: Date | null;
+  // AD-30 — thứ tự /jobs; = publishedAt lúc đăng (JobPostsService), = lúc làm mới (job-promotions).
+  listedAt?: Date | null;
   closedAt?: Date | null;
   // AD-29 — lúc gửi duyệt + điểm chất lượng, do JobQualityService.submissionColumns tính.
   submittedAt?: Date | null;
@@ -186,6 +188,21 @@ export interface PublicJobSearchFilter {
   skillMode?: "any" | "all";
   experience?: "none" | "lt1" | "1to2" | "gt2";
   salaryKind?: "disclosed" | "negotiable";
+  /** AD-30 — chỉ tin còn hiệu lực tuyển gấp. */
+  urgent?: 1;
+}
+
+/** AD-30 — số tin nổi bật mới nhất lấy ra trước khi xáo và cắt theo `limit`. */
+const FEATURED_POOL_SIZE = 50;
+
+/** Xáo Fisher–Yates (vài chục phần tử, trong bộ nhớ). */
+export function shuffled<T>(items: readonly T[], random: () => number = Math.random): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j]!, result[i]!];
+  }
+  return result;
 }
 
 /** Q3 — nhóm kinh nghiệm theo `minExperienceYears` (Float); null và 0 đều là "không yêu cầu". */
@@ -201,14 +218,21 @@ const SALARY_KIND_WHERE: Record<NonNullable<PublicJobSearchFilter["salaryKind"]>
   disclosed: { isNegotiable: false, OR: [{ salaryMin: { not: null } }, { salaryMax: { not: null } }] },
 };
 
-/** Mới đăng trước, hoà theo id — thứ tự toàn phần để cursor theo id không lặp / sót tin. */
-const SEARCH_ORDER: Prisma.JobPostOrderByWithRelationInput[] = [{ publishedAt: "desc" }, { id: "desc" }];
+/**
+ * Mới lên danh sách trước, hoà theo id — thứ tự toàn phần để cursor theo id không lặp / sót tin.
+ * AD-30 — sắp theo `listedAt` (= `publishedAt` lúc đăng, = lúc làm mới khi dùng lượt làm mới).
+ * Tin PUBLISHED luôn có `listedAt` (backfill trong migration `add_job_promotions`).
+ */
+// `nulls: "last"`: tin thiếu listedAt (ghi ngoài JobPostsService) không nhảy lên đầu (Postgres DESC mặc định NULLS FIRST).
+const SEARCH_ORDER: Prisma.JobPostOrderByWithRelationInput[] = [{ listedAt: { sort: "desc", nulls: "last" } }, { id: "desc" }];
 
 /** Điều kiện tìm kiếm công khai — một nguồn cho cả đường mới đăng và đường theo điểm (AD-26). */
 function publicSearchWhere(filter: PublicJobSearchFilter): Prisma.JobPostWhereInput {
   // Mỗi điều kiện "hoặc" là 1 phần tử của AND — không gộp chung key `OR` ở
   // cùng một object vì các nhánh sẽ ghi đè lẫn nhau.
-  const and: Prisma.JobPostWhereInput[] = [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }];
+  const now = new Date();
+  const and: Prisma.JobPostWhereInput[] = [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }];
+  if (filter.urgent) and.push({ urgentUntil: { gt: now } });
   if (filter.salaryMin) {
     // Tin "Thỏa thuận" luôn hiện kể cả khi lọc theo lương tối thiểu — không
     // có salaryMax để so sánh, loại bỏ sẽ giấu mất phần lớn tin thực tập.
@@ -524,8 +548,8 @@ export class JobPostRepository {
       this.prisma.jobPost.findMany({
         where,
         include: jobPostInclude,
-        // `id` làm thứ tự hoà: chỉ sắp `publishedAt` thì cursor theo id lặp / sót tin cùng
-        // `publishedAt` (bước 4 đo trên Neon: duyệt hết trang ra 311/312 tin, có tin lặp).
+        // `id` làm thứ tự hoà: chỉ sắp theo mốc thời gian thì cursor theo id lặp / sót tin cùng
+        // mốc (bước 4 AD-26 đo trên Neon: duyệt hết trang ra 311/312 tin, có tin lặp).
         orderBy: SEARCH_ORDER,
         take: PAGE_SIZE + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -547,6 +571,47 @@ export class JobPostRepository {
       orderBy: SEARCH_ORDER,
     });
     return rows.map((row) => row.id);
+  }
+
+  /**
+   * AD-30 — khối nổi bật: tin PUBLISHED chưa quá hạn đang nổi bật (`featuredUntil > now`),
+   * theo thành phố / ngành nếu có. Lấy tối đa 50 tin mới đặt nổi bật trước (hết hạn muộn
+   * nhất), xáo rồi cắt `limit` để các tin cùng được xuất hiện.
+   */
+  async findFeatured(
+    filter: { cityId?: string | undefined; industryId?: string | undefined },
+    limit: number,
+    random: () => number = Math.random,
+  ): Promise<JobPostWithRelations[]> {
+    const now = new Date();
+    const rows = await this.prisma.jobPost.findMany({
+      where: {
+        status: "PUBLISHED",
+        featuredUntil: { gt: now },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        ...(filter.cityId ? { cityId: filter.cityId } : {}),
+        ...(filter.industryId ? { industryId: filter.industryId } : {}),
+      },
+      include: jobPostInclude,
+      orderBy: [{ featuredUntil: "desc" }, { id: "desc" }],
+      take: FEATURED_POOL_SIZE,
+    });
+    return shuffled(rows, random).slice(0, limit);
+  }
+
+  /**
+   * AD-30 — +1 lượt xuất hiện trong khối nổi bật của ngày (giờ Việt Nam) cho mỗi tin, một
+   * câu INSERT … ON CONFLICT nhiều dòng (cùng cách tăng của `incrementViewCount`).
+   */
+  async recordFeaturedImpressions(jobPostIds: readonly string[]): Promise<void> {
+    if (jobPostIds.length === 0) return;
+    await this.prisma.$executeRaw`
+      INSERT INTO "job_post_daily_stats" ("id", "jobPostId", "date", "featuredImpressions")
+      SELECT gen_random_uuid()::text, ids."jobPostId", (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 1
+      FROM unnest(${[...jobPostIds]}::text[]) AS ids("jobPostId")
+      ON CONFLICT ("jobPostId", "date")
+      DO UPDATE SET "featuredImpressions" = "job_post_daily_stats"."featuredImpressions" + 1
+    `;
   }
 
   /** Tin theo id, giữ đúng thứ tự `ids`; tin không còn tồn tại bị bỏ. */
@@ -609,14 +674,18 @@ export class JobPostRepository {
    * Tăng tổng `viewCount` và lượt xem của ngày hôm nay (giờ Việt Nam) trong
    * `job_post_daily_stats` (AD-16) cùng một transaction. Upsert viết bằng SQL
    * thuần để tăng nguyên tử qua ON CONFLICT; id sinh ở DB vì cột không có default.
+   * AD-30 — `featuredClick`: lượt xem đến từ khối nổi bật ⇒ tăng thêm `featuredClicks`.
    */
-  async incrementViewCount(id: string): Promise<JobPost> {
+  async incrementViewCount(id: string, options: { featuredClick?: boolean } = {}): Promise<JobPost> {
+    const clicks = options.featuredClick ? 1 : 0;
     const [updated] = await this.prisma.$transaction([
       this.prisma.jobPost.update({ where: { id }, data: { viewCount: { increment: 1 } } }),
       this.prisma.$executeRaw`
-        INSERT INTO "job_post_daily_stats" ("id", "jobPostId", "date", "views")
-        VALUES (gen_random_uuid()::text, ${id}, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 1)
-        ON CONFLICT ("jobPostId", "date") DO UPDATE SET "views" = "job_post_daily_stats"."views" + 1
+        INSERT INTO "job_post_daily_stats" ("id", "jobPostId", "date", "views", "featuredClicks")
+        VALUES (gen_random_uuid()::text, ${id}, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 1, ${clicks})
+        ON CONFLICT ("jobPostId", "date") DO UPDATE SET
+          "views" = "job_post_daily_stats"."views" + 1,
+          "featuredClicks" = "job_post_daily_stats"."featuredClicks" + EXCLUDED."featuredClicks"
       `,
     ]);
     return updated;

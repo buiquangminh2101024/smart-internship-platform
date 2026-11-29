@@ -22,6 +22,8 @@ export const AUDIT_ACTIONS = [
   "CATALOG_ENTRY_MERGED",
   // Thanh toán
   "PAYMENT_COMPLETED",
+  // Tăng hiển thị tin (AD-30) — nhà tuyển dụng dùng lượt; không thuộc "thao tác nguy hiểm".
+  "JOB_PROMOTION_APPLIED",
   // Tài khoản người dùng (AD-17)
   "USER_SUSPENDED",
   "USER_REACTIVATED",
@@ -67,6 +69,8 @@ export const AUDIT_ACTION_GROUPS: Record<AuditActionGroup, readonly AuditAction[
     "JOB_REPORT_RESOLVED",
     "JOB_REPORT_REJECTED",
     "JOB_REPORT_ACTION_EXECUTED",
+    // Tăng hiển thị (AD-30) xếp chung nhóm tin, không thêm nhóm mới.
+    "JOB_PROMOTION_APPLIED",
   ],
   COMPANY: [
     "COMPANY_SUBMITTED",

@@ -172,6 +172,19 @@ enum PaymentProvider {
   SEPAY
 }
 
+// AD-30 — tăng hiển thị tin. PURCHASE có sẵn từ đợt 1 nhưng chỉ dùng ở đợt 2
+// (mua lẻ); đợt 1 mọi lượt đều lấy từ gói (PLAN).
+enum JobPromotionType {
+  FEATURED
+  URGENT
+  REFRESH
+}
+
+enum JobPromotionSource {
+  PLAN
+  PURCHASE
+}
+
 // Vòng đời xác thực doanh nghiệp khi Employer hoàn tất thủ tục (Phase 4):
 // PENDING (mới nộp/chờ Admin duyệt) -> VERIFIED (tự động khớp mã số thuế
 // hoặc Admin duyệt tay) hoặc REJECTED (Admin từ chối, employer sửa lại
@@ -579,6 +592,7 @@ model Company {
   jobPosts             JobPost[]
   companySubscriptions CompanySubscription[]
   outreachInvitations  CandidateOutreachInvitation[]
+  jobPromotions        JobPromotion[]
 
   @@map("companies")
 }
@@ -598,6 +612,7 @@ model Employer {
   conversations       Conversation[]
   jobPosts            JobPost[]
   outreachInvitations CandidateOutreachInvitation[]
+  jobPromotions       JobPromotion[]
 
   @@map("employers")
 }
@@ -630,6 +645,13 @@ model SubscriptionPlan {
   // AD-23 — hệ số mời H: mỗi tin bật tự động mời giữ hiringTarget × H lời mời
   // đang hoạt động. null = dùng DEFAULT_POOL_MULTIPLIER trong code.
   outreachPoolMultiplier       Int?
+  // AD-30 — số lượt tăng hiển thị mỗi kỳ gói và số ngày hiệu lực mỗi lượt.
+  // Gói dùng thử không có lượt (mặc định 0). Làm mới (REFRESH) không có số ngày.
+  featuredQuota                Int      @default(0)
+  featuredDays                 Int      @default(7)
+  urgentQuota                  Int      @default(0)
+  urgentDays                   Int      @default(7)
+  refreshQuota                 Int      @default(0)
 
   companySubscriptions CompanySubscription[]
 
@@ -648,7 +670,8 @@ model CompanySubscription {
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
 
-  payments Payment[]
+  payments      Payment[]
+  jobPromotions JobPromotion[]
 
   @@map("company_subscriptions")
 }
@@ -793,6 +816,13 @@ model JobPost {
   // chấm lại), để phát hiện "gửi lại không sửa gì" (RESUBMITTED_UNCHANGED).
   submittedContentHash String?
 
+  // AD-30 — tăng hiển thị. listedAt = publishedAt khi đăng, = lúc làm mới khi
+  // dùng lượt REFRESH; /jobs sắp theo cột này. featuredUntil / urgentUntil còn
+  // hiệu lực khi > now() (không có job dọn — so lúc đọc).
+  listedAt      DateTime?
+  featuredUntil DateTime?
+  urgentUntil   DateTime?
+
   moderationActions   JobPostModerationAction[]
   reports             JobReport[]
   applications        Application[]
@@ -805,13 +835,45 @@ model JobPost {
   dailyStats          JobPostDailyStat[]
   matchScores         JobCandidateMatchScore[]
   jobAlerts           JobAlert[]
+  promotions          JobPromotion[]
 
   @@index([companyId, status])
   @@index([status, createdAt])
   // AD-29 — hàng đợi kiểm duyệt sắp theo điểm / theo lúc gửi duyệt.
   @@index([status, qualityScore])
   @@index([status, submittedAt])
+  // AD-30 — thứ tự /jobs và khối nổi bật.
+  @@index([status, listedAt])
+  @@index([status, featuredUntil])
   @@map("job_posts")
+}
+
+// AD-30 — mỗi dòng là một lần dùng lượt tăng hiển thị cho một tin. Số lượt đã
+// dùng của gói = đếm dòng theo (companySubscriptionId, type, source = PLAN),
+// không lưu counter riêng (giống quota tin đăng). Lượt đã dùng không hoàn.
+// docs/06-backend/job-promotions/PLAN.md
+model JobPromotion {
+  id                    String              @id @default(cuid())
+  jobPostId             String
+  jobPost               JobPost             @relation(fields: [jobPostId], references: [id], onDelete: Cascade)
+  companyId             String
+  company               Company             @relation(fields: [companyId], references: [id])
+  companySubscriptionId String
+  companySubscription   CompanySubscription @relation(fields: [companySubscriptionId], references: [id])
+  // Người bấm dùng lượt.
+  employerId            String
+  employer              Employer            @relation(fields: [employerId], references: [id])
+  type                  JobPromotionType
+  source                JobPromotionSource
+  startAt               DateTime            @default(now())
+  // null với REFRESH.
+  endAt                 DateTime?
+  createdAt             DateTime            @default(now())
+
+  @@index([companySubscriptionId, type, source])
+  @@index([jobPostId, type, startAt])
+  @@index([type, startAt])
+  @@map("job_promotions")
 }
 
 enum SkillImportance {
@@ -1109,11 +1171,14 @@ model Interview {
 
 /// AD-16 — Lượt xem tin theo ngày (ngày theo Asia/Ho_Chi_Minh); `JobPost.viewCount` chỉ là tổng.
 model JobPostDailyStat {
-  id        String   @id @default(cuid())
-  jobPostId String
-  jobPost   JobPost  @relation(fields: [jobPostId], references: [id], onDelete: Cascade)
-  date      DateTime @db.Date
-  views     Int      @default(0)
+  id                  String   @id @default(cuid())
+  jobPostId           String
+  jobPost             JobPost  @relation(fields: [jobPostId], references: [id], onDelete: Cascade)
+  date                DateTime @db.Date
+  views               Int      @default(0)
+  // AD-30 — số lần tin xuất hiện trong khối nổi bật / được bấm từ khối đó.
+  featuredImpressions Int      @default(0)
+  featuredClicks      Int      @default(0)
 
   @@unique([jobPostId, date])
   @@index([date])

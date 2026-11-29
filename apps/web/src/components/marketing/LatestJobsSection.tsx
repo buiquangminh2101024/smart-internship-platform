@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { isActiveUntil } from "@/lib/job-promotions";
 import { usePublicJobPosts } from "@/hooks/useJobPosts";
 import { JOB_TYPE_LABEL, formatDeadline, formatSalary, isRecentlyPublished } from "@/lib/job-post-display";
 import { Button } from "@/components/ui/Button";
@@ -48,6 +49,7 @@ export function LatestJobsSection() {
               deadline={formatDeadline(job.expiresAt)}
               tags={[JOB_TYPE_LABEL[job.jobType], ...(job.industryName ? [job.industryName] : [])]}
               isNew={isRecentlyPublished(job.publishedAt)}
+              urgent={isActiveUntil(job.urgentUntil)}
               onClick={() => router.push(`/jobs/${job.id}`)}
             />
           ))}

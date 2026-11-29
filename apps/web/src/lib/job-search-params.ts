@@ -25,6 +25,8 @@ export interface JobSearchFilters {
   sort: JobPostSort;
   /** "Chỉ tin phù hợp với tôi (≥ 70%)" — chỉ có tác dụng với ứng viên đăng nhập. */
   minMatch: boolean;
+  /** AD-30 — "Chỉ tin tuyển gấp" (`urgent=1`), cho cả khách. */
+  urgent: boolean;
 }
 
 /** Cùng trần với `skillIds` của `jobPostSearchQuerySchema` ở server. */
@@ -42,6 +44,7 @@ export const EMPTY_JOB_FILTERS: JobSearchFilters = {
   skillMode: "any",
   sort: "newest",
   minMatch: false,
+  urgent: false,
 };
 
 export const EXPERIENCE_LABEL: Record<JobPostExperienceFilter, string> = {
@@ -117,6 +120,7 @@ export function parseJobSearchParams(params: URLSearchParams): JobSearchFilters 
     skillMode: params.get("skillMode") === "all" ? "all" : "any",
     sort: params.get("sort") === "match" ? "match" : "newest",
     minMatch: params.get("minMatch") === "70",
+    urgent: params.get("urgent") === "1",
   };
 }
 
@@ -134,6 +138,7 @@ export function toJobSearchParams(filters: JobSearchFilters): URLSearchParams {
   if (filters.skillIds.length > 1 && filters.skillMode === "all") params.set("skillMode", "all");
   if (filters.sort === "match") params.set("sort", "match");
   if (filters.minMatch) params.set("minMatch", "70");
+  if (filters.urgent) params.set("urgent", "1");
   return params;
 }
 
@@ -156,6 +161,7 @@ export function toJobSearchQuery(filters: JobSearchFilters, isCandidate: boolean
   }
   if (isCandidate && filters.sort === "match") query.sort = "match";
   if (isCandidate && filters.minMatch) query.minMatch = 70;
+  if (filters.urgent) query.urgent = 1;
   return query;
 }
 
@@ -221,6 +227,9 @@ export function activeFilterChips(
   }
   if (isCandidate && filters.minMatch) {
     chips.push({ key: "minMatch", label: "Phù hợp từ 70%", without: { ...filters, minMatch: false } });
+  }
+  if (filters.urgent) {
+    chips.push({ key: "urgent", label: "Tuyển gấp", without: { ...filters, urgent: false } });
   }
   return chips;
 }

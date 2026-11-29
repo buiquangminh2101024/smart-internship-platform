@@ -9,6 +9,7 @@ import type {
   EmployerJobPostListQuery,
   ExtractedJobRequirements,
   JobPost,
+  FeaturedJobPostsQuery,
   JobPostSearchQuery,
   JobPostStats,
   JobQualityDto,
@@ -57,9 +58,22 @@ export class JobPostsController {
     }
   };
 
+  featured = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const query = req.query as unknown as FeaturedJobPostsQuery & { limit: number };
+      const result = await this.jobPostsService.listFeatured(query);
+      const body: ApiResponse<JobPost[]> = { success: true, data: result };
+      res.json(body);
+    } catch (error) {
+      next(error);
+    }
+  };
+
   publicDetail = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.jobPostsService.getPublicDetail(req.params.id as string);
+      const result = await this.jobPostsService.getPublicDetail(req.params.id as string, {
+        fromFeatured: req.query.src === "featured",
+      });
       const body: ApiResponse<JobPost> = { success: true, data: result };
       res.json(body);
     } catch (error) {

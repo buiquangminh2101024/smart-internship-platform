@@ -123,7 +123,21 @@ export const jobPostSearchQuerySchema = z.object({
     .literal("70")
     .transform(() => 70 as const)
     .optional(),
+  // AD-30 — "Chỉ tin tuyển gấp" (`urgent=1`).
+  urgent: z
+    .enum(["1", "true"])
+    .transform(() => 1 as const)
+    .optional(),
   cursor: z.string().optional(),
+});
+
+// AD-30 — GET /job-posts/featured: khối nổi bật chỉ lọc theo ngành / thành phố (Q2).
+export const FEATURED_DEFAULT_LIMIT = 6;
+export const FEATURED_MAX_LIMIT = 12;
+export const featuredJobPostsQuerySchema = z.object({
+  cityId: optionalText,
+  industryId: optionalText,
+  limit: z.coerce.number().int().min(1).max(FEATURED_MAX_LIMIT).default(FEATURED_DEFAULT_LIMIT),
 });
 
 export const rejectJobPostSchema = z.object({

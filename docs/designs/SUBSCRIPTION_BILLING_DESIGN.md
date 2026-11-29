@@ -13,6 +13,7 @@ Nhà tuyển dụng (company) phải **trả tiền để đăng một số lư�
 Danh sách gói do Admin quản lý (giống các bảng catalog hiện có: `Skill`, `Industry`...).
 
 - `name`, `jobPostQuota` (số bài đăng tối đa), `price` (`Int`, đơn vị VND — không dùng `Decimal` vì tiền tệ chỉ VND, không có phần thập phân, nhất quán với `JobPost.salaryMin/salaryMax`), `durationDays`, `description`, `isActive`.
+- *(AD-30, 2026-11-29)* Hạn mức tăng hiển thị mỗi kỳ gói: `featuredQuota` / `featuredDays` (nổi bật), `urgentQuota` / `urgentDays` (tuyển gấp), `refreshQuota` (làm mới, không có số ngày). Mặc định 0 lượt / 7 ngày. Gói mẫu: Cơ bản 0 / 1 / 3, Tiêu chuẩn 2 / 3 / 10, Doanh nghiệp 5 / 5 / 20 (nổi bật / tuyển gấp / làm mới). Số lượt đã dùng đếm từ `job_promotions` theo `companySubscriptionId`, không lưu counter; lượt hết cùng kỳ gói, đổi gói không chuyển lượt. Chi tiết: `docs/06-backend/job-promotions/PLAN.md`.
 
 ### 2.2 `CompanySubscription`
 

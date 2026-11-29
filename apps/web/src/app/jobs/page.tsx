@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
+import { isActiveUntil } from "@/lib/job-promotions";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { JobPost, JobPostSort } from "@sip/shared-types";
@@ -10,6 +11,7 @@ import { useCandidateAuthStore } from "@/stores/auth-store";
 import { CandidateHomeHeader } from "@/components/marketing/CandidateHomeHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { JobFilters } from "@/components/jobs/JobFilters";
+import { FeaturedJobsSection } from "@/components/jobs/FeaturedJobsSection";
 import { MatchScoreBadge } from "@/components/jobs/MatchScoreBadge";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -84,6 +86,7 @@ function JobItem({ job }: { job: JobPost }) {
       salary={formatSalary(job)}
       deadline={formatDeadline(job.expiresAt)}
       isNew={isRecentlyPublished(job.publishedAt)}
+      urgent={isActiveUntil(job.urgentUntil)}
       tags={[JOB_TYPE_LABEL[job.jobType], ...(job.industryName ? [job.industryName] : [])]}
       footer={
         hasViewerInfo ? (
@@ -133,7 +136,11 @@ function PublicJobsView() {
   const query = useMemo(() => toJobSearchQuery(filters, isCandidate), [filters, isCandidate]);
   // Chờ đọc xong phiên đăng nhập để không gọi một lần như khách rồi gọi lại như ứng viên.
   const list = useJobPostSearch(query, isCandidate ? "candidate" : "guest", hasHydrated);
-  const items = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
+  // Làm mới (AD-30) có thể đẩy một tin lên đầu giữa lúc cuộn ⇒ trang sau lặp tin đã thấy; bỏ trùng theo id.
+  const items = useMemo(() => {
+    const seen = new Set<string>();
+    return (list.data?.pages.flatMap((page) => page.items) ?? []).filter((job) => !seen.has(job.id) && !!seen.add(job.id));
+  }, [list.data]);
   const total = list.data?.pages[0]?.total ?? null;
 
   const chips = activeFilterChips(filters, catalogs, isCandidate);
@@ -194,6 +201,8 @@ function PublicJobsView() {
           </Button>
         </div>
       ) : null}
+
+      <FeaturedJobsSection limit={3} cityId={filters.cityId} industryId={filters.industryId} variant="jobs" />
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="text-sm text-text-body" aria-live="polite">

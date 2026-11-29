@@ -42,7 +42,8 @@ Database: PostgreSQL (Neon.tech, managed), truy cập qua Prisma Client. Đã á
 
 ### Job posts & moderation
 
-- **`JobPost`** — `jobType: JobPostType (INTERNSHIP | PART_TIME | FULL_TIME | CONTRACT)`, `status: JobPostStatus (DRAFT | PENDING | PUBLISHED | EXPIRED | CLOSED | TAKEN_DOWN)`. Có `address` (địa chỉ cụ thể của tin, độc lập với `cityId` — cần thiết khi 1 công ty có nhiều chi nhánh trong cùng thành phố), `isNegotiable`, `requirements`, `benefits`. Vòng đời đầy đủ + cơ chế duyệt/thu hồi mô tả chi tiết ở `INITIAL_ARCHITECTURE_PLAN.md` §12.
+- **`JobPost`** — `jobType: JobPostType (INTERNSHIP | PART_TIME | FULL_TIME | CONTRACT)`, `status: JobPostStatus (DRAFT | PENDING | PUBLISHED | EXPIRED | CLOSED | TAKEN_DOWN)`. Có `address` (địa chỉ cụ thể của tin, độc lập với `cityId` — cần thiết khi 1 công ty có nhiều chi nhánh trong cùng thành phố), `isNegotiable`, `requirements`, `benefits`. Vòng đời đầy đủ + cơ chế duyệt/thu hồi mô tả chi tiết ở `INITIAL_ARCHITECTURE_PLAN.md` §12. *(AD-30, migration `20261129120000_add_job_promotions`)* `listedAt` (= `publishedAt` khi đăng, = lúc làm mới khi dùng lượt làm mới; `/jobs` sắp theo cột này), `featuredUntil`, `urgentUntil` (còn hiệu lực khi `> now()`); index `(status, listedAt)`, `(status, featuredUntil)`.
+- **`JobPromotion`** (`job_promotions`, AD-30) — mỗi dòng một lần dùng lượt tăng hiển thị: `type: JobPromotionType (FEATURED | URGENT | REFRESH)`, `source: JobPromotionSource (PLAN | PURCHASE)` (đợt 1 chỉ `PLAN`), `jobPostId` (cascade), `companyId`, `companySubscriptionId` (kỳ gói cấp lượt), `employerId` (người bấm), `startAt`, `endAt` (null với làm mới). Số lượt đã dùng = đếm dòng theo `(companySubscriptionId, type, source)`.
 - **`JobPostSkill`** — bảng nối N-N giữa `JobPost` và `Skill` (dùng chung catalog với `StudentSkill`), lưu kỹ năng yêu cầu của tin — chuẩn bị cho AI matching CV↔JobPost (Phase 11).
 - **`JobPostModerationAction`** — audit log mọi hành động duyệt/từ chối/thu hồi (`action: ModerationActionType`, `actor: User?` — null nếu tự động publish do `requiresApproval=false`, `reason` optional).
 
@@ -63,7 +64,7 @@ Database: PostgreSQL (Neon.tech, managed), truy cập qua Prisma Client. Đã á
 ### Dashboard Employer & Admin (AD-16, migration `20260929000000_add_dashboard_analytics_tables`)
 
 - **`ApplicationStatusHistory`** (`application_status_history`) — mỗi lần `Application` đổi trạng thái: `fromStatus` (null = dòng khởi tạo/backfill), `toStatus`, `actorId` (null = hệ thống), `createdAt`. Cascade theo `Application`. Index `(applicationId, createdAt)`, `(toStatus, createdAt)`. Hồ sơ có trước migration được backfill đúng một dòng `fromStatus = NULL`.
-- **`JobPostDailyStat`** (`job_post_daily_stats`) — lượt xem theo ngày (`date` kiểu `DATE`, giờ Việt Nam) của từng tin; unique `(jobPostId, date)`. `JobPost.viewCount` vẫn là tổng.
+- **`JobPostDailyStat`** (`job_post_daily_stats`) — lượt xem theo ngày (`date` kiểu `DATE`, giờ Việt Nam) của từng tin; unique `(jobPostId, date)`. `JobPost.viewCount` vẫn là tổng. AD-30 thêm `featuredImpressions`, `featuredClicks` (lượt xuất hiện / bấm từ khối nổi bật).
 - **`AuditLog`** (`audit_logs`) — nhật ký hoạt động xuyên mọi đối tượng cho Admin: `actorId`/`actorRole` (null = hệ thống), `action`, `entityType`/`entityId`, `summary` (câu tiếng Việt đã render lúc ghi), `metadata: Json?`. Không thay `JobPostModerationAction`.
 - **`Notification.dedupeKey`** — unique, nullable; chống lặp thông báo do cron quét định kỳ. Thêm index `(userId, createdAt)`, `(userId, type, isRead)`.
 - Index thống kê mới: `applications(jobPostId, status)`, `applications(status, createdAt)`, `job_posts(companyId, status)`, `job_posts(status, createdAt)`.

@@ -193,10 +193,11 @@ async function seed(fixture: MatchDemoFixture) {
       expiresAt,
     };
     const existing = await prisma.jobPost.findFirst({ where: { companyId: employer.companyId, title: j.title }, select: { id: true } });
+    const publishedAt = new Date();
     const job = existing
       ? await prisma.jobPost.update({ where: { id: existing.id }, data: fields })
       : await prisma.jobPost.create({
-          data: { ...fields, title: j.title, companyId: employer.companyId, employerId: employer.id, publishedAt: new Date() },
+          data: { ...fields, title: j.title, companyId: employer.companyId, employerId: employer.id, publishedAt, listedAt: publishedAt },
         });
     await prisma.$transaction([
       prisma.jobPostSkill.deleteMany({ where: { jobPostId: job.id } }),

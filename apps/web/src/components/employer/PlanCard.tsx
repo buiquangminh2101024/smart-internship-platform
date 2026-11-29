@@ -30,10 +30,16 @@ export function PlanCard({ plan, onCheckout, loading = false }: PlanCardProps) {
         <h3 className="text-lg font-semibold text-text-strong">{plan.name}</h3>
         {plan.description ? <p className="text-sm text-text-muted">{plan.description}</p> : null}
       </div>
-      <div className="text-2xl font-bold text-pine-700">{formatVnd(plan.price)}</div>
+      <div className="text-2xl font-bold text-brand-700">{formatVnd(plan.price)}</div>
       <ul className="grid gap-1 text-sm text-text-body">
         <li>Tối đa {plan.jobPostQuota} tin đăng</li>
         <li>Thời hạn {plan.durationDays} ngày</li>
+        {/* AD-30 — hạn mức tăng hiển thị mỗi kỳ gói. */}
+        {plan.featuredQuota + plan.urgentQuota + plan.refreshQuota > 0 ? (
+          <li>
+            {plan.featuredQuota} lượt nổi bật · {plan.urgentQuota} tuyển gấp · {plan.refreshQuota} làm mới
+          </li>
+        ) : null}
       </ul>
 
       <div className="grid gap-2">

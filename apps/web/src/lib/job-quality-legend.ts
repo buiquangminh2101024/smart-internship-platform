@@ -74,4 +74,5 @@ export const QUALITY_SCORED_REASON_LABEL: Record<JobQualityScoredReason, string>
   PUBLISHED_EDIT: "khi tin đang hiển thị được sửa",
   MANUAL: "do Admin chấm lại",
   SCRIPT: "do hệ thống chấm bổ sung",
+  PROMOTION: "khi nhà tuyển dụng đặt tin nổi bật",
 };

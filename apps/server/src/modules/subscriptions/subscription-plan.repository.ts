@@ -9,6 +9,12 @@ export interface SubscriptionPlanWriteData {
   durationDays?: number;
   price?: number;
   isActive?: boolean;
+  // AD-30 — hạn mức tăng hiển thị.
+  featuredQuota?: number;
+  featuredDays?: number;
+  urgentQuota?: number;
+  urgentDays?: number;
+  refreshQuota?: number;
 }
 
 // Catalog do Admin quản lý — dùng chung 1 bảng cho cả public listing (chỉ

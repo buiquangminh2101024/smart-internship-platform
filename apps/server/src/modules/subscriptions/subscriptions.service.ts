@@ -58,13 +58,10 @@ export class SubscriptionsService {
   }
 
   async createPlan(dto: CreateSubscriptionPlanRequest): Promise<SubscriptionPlanDto> {
-    const plan = await this.subscriptionPlanRepository.create({
-      name: dto.name,
-      description: dto.description ?? null,
-      jobPostQuota: dto.jobPostQuota,
-      durationDays: dto.durationDays,
-      price: dto.price,
-    });
+    // dto đã qua zod (createSubscriptionPlanSchema) ⇒ chỉ còn cột hợp lệ; hạn mức tăng
+    // hiển thị (AD-30) không gửi thì DB dùng mặc định 0 lượt / 7 ngày.
+    const { description, ...columns } = dto;
+    const plan = await this.subscriptionPlanRepository.create({ ...columns, description: description ?? null });
     return toSubscriptionPlanDto(plan);
   }
 

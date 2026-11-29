@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { isActiveUntil } from "@/lib/job-promotions";
 import type { JobPost } from "@sip/shared-types";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -121,12 +122,18 @@ export function JobPostHeaderCard({ job, action }: { job: JobPost; action?: Reac
           <h1 className="text-2xl font-semibold text-text-strong">{job.title}</h1>
           <span className="inline-flex items-center gap-1.5 text-sm text-text-muted">
             {job.company.name}
-            {job.company.isVerified ? <Icon name="badge-check" size={14} className="text-pine-600" /> : null}
+            {job.company.isVerified ? <Icon name="badge-check" size={14} title="Đã xác minh" className="text-success-600" /> : null}
           </span>
         </div>
         {action}
       </div>
       <div className="flex flex-wrap gap-2">
+        {/* AD-30 — huy hiệu tuyển gấp còn hiệu lực. */}
+        {isActiveUntil(job.urgentUntil) ? (
+          <Badge tone="danger" icon="zap">
+            Tuyển gấp
+          </Badge>
+        ) : null}
         {chips.map((chip) => (
           <Badge key={chip.text} tone="neutral" icon={chip.icon}>
             {chip.text}
@@ -142,16 +149,30 @@ export function JobPostHeaderCard({ job, action }: { job: JobPost; action?: Reac
  * (6-FE-2), chi tiết quản lý (6-FE-3) và chi tiết công khai (6-FE-4) — khớp
  * ảnh mẫu `Screenshot 2026-09-12 134155/134326/135146/135704.png`.
  */
-export function JobPostContent({ job, aside }: { job: JobPost; aside?: ReactNode }) {
+export function JobPostContent({
+  job,
+  aside,
+  below,
+  stickyAside = true,
+}: {
+  job: JobPost;
+  aside?: ReactNode;
+  /** Thẻ đặt dưới nội dung tin ở cột trái (trang quản lý tin: thống kê, cài đặt tự động). */
+  below?: ReactNode;
+  /** Cột phải dính khi cuộn — chỉ hợp khi cột phải ngắn hơn màn hình. */
+  stickyAside?: boolean;
+}) {
   return (
     <div className="grid gap-4 lg:grid-cols-[1.6fr_0.9fr] lg:items-start">
-      <div className="grid gap-4">
+      {/* Dưới lg: `contents` để `below` xếp sau cột phải (thao tác lên trước thẻ cài đặt). */}
+      <div className={below ? "contents lg:grid lg:gap-4" : "grid gap-4"}>
         <TextBlock icon="file-text" title="Mô tả công việc" value={job.description} />
         <TextBlock icon="circle-check" title="Yêu cầu ứng viên" value={job.requirements} />
         <SkillBlock job={job} />
         <TextBlock icon="gift" title="Quyền lợi" value={job.benefits} />
+        {below ? <div className="order-last grid gap-4 lg:order-none">{below}</div> : null}
       </div>
-      <div className="grid gap-4 lg:sticky lg:top-6">{aside ?? <JobPostCompanyCard job={job} />}</div>
+      <div className={stickyAside ? "grid gap-4 lg:sticky lg:top-6" : "grid gap-4"}>{aside ?? <JobPostCompanyCard job={job} />}</div>
     </div>
   );
 }

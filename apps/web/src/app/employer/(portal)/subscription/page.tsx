@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { ToastViewport, type ToastData } from "@/components/ui/Toast";
 import { PlanList } from "@/components/employer/PlanList";
 import { SubscriptionStatusCard } from "@/components/employer/SubscriptionStatusCard";
+import { PromotionBalanceCard } from "@/components/employer/PromotionBalanceCard";
 
 let nextToastId = 0;
 
@@ -93,6 +94,8 @@ export default function EmployerSubscriptionPage() {
       </div>
 
       <SubscriptionStatusCard variant="full" />
+
+      <PromotionBalanceCard />
 
       <div className="grid gap-3">
         <h2 className="text-lg font-semibold text-text-strong">Chọn gói</h2>

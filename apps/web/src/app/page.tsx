@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CandidateHomeHeader } from "@/components/marketing/CandidateHomeHeader";
 import { LatestJobsSection } from "@/components/marketing/LatestJobsSection";
+import { FeaturedJobsSection } from "@/components/jobs/FeaturedJobsSection";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -197,6 +198,8 @@ export default function CandidateHomePage() {
           </div>
         </div>
       </section>
+
+      <FeaturedJobsSection limit={6} variant="home" />
 
       <LatestJobsSection />
 

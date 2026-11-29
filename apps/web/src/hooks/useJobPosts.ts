@@ -269,10 +269,11 @@ export function useJobPostSearch(query: JobPostSearchQuery, viewer: "guest" | "c
  * `staleTime: Infinity` + tắt refetch để 1 lượt xem không bị đếm nhiều lần khi
  * React Query remount/focus lại cửa sổ.
  */
-export function usePublicJobPost(id: string) {
+export function usePublicJobPost(id: string, options: { fromFeatured?: boolean } = {}) {
   return useQuery({
     queryKey: ["publicJobPost", id],
-    queryFn: () => publicFetch<JobPost>(`/job-posts/${id}`),
+    // AD-30 — mở từ khối nổi bật (`?src=featured`) ⇒ server tính thêm một lượt bấm.
+    queryFn: () => publicFetch<JobPost>(`/job-posts/${id}${options.fromFeatured ? "?src=featured" : ""}`),
     enabled: !!id,
     staleTime: Infinity,
     refetchOnWindowFocus: false,

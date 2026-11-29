@@ -17,6 +17,7 @@ import { startSubscriptionExpiryJob } from "./modules/subscriptions/subscription
 import type { CompanySubscriptionRepository } from "./modules/subscriptions/company-subscription.repository";
 import type { SubscriptionsService } from "./modules/subscriptions/subscriptions.service";
 import { jobPostsRouter } from "./modules/job-posts/job-posts.routes";
+import { jobPromotionsRouter } from "./modules/job-promotions/job-promotions.routes";
 import { startJobPostExpiryJob } from "./modules/job-posts/job-post-expiry.job";
 import type { JobPostRepository } from "./modules/job-posts/job-post.repository";
 import { candidatesRouter } from "./modules/candidates/candidates.routes";
@@ -118,6 +119,8 @@ app.use("/api", catalogRouter(container));
 app.use("/api", paymentsRouter(container));
 app.use("/api", subscriptionsRouter(container));
 app.use("/api", jobPostsRouter(container));
+// Tăng hiển thị tin (AD-30): dùng jobQualityService do jobPostsRouter đăng ký, resolve lúc có request.
+app.use("/api", jobPromotionsRouter(container));
 app.use("/api", candidatesRouter(container));
 // Mount trước cron bên dưới: skillsRouter/educationCatalogRouter là nơi đăng ký
 // skillsRepository/skillEmbeddingService/universityRepository/majorRepository

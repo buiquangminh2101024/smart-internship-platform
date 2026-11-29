@@ -8,6 +8,7 @@ import { formatNumber, formatVnDayMonth, formatVnTime } from "@/lib/dashboard-fo
 import { daysLeft, formatDeadline } from "@/lib/job-post-display";
 import { Icon } from "@/components/ui/Icon";
 import { MatchedCount } from "@/components/employer/MatchedCount";
+import { JobPromotionBadges } from "@/components/employer/JobPromotionBadges";
 import { BlockError, BlockSkeleton } from "../BlockState";
 import { Panel, PanelHead } from "../Panel";
 
@@ -113,14 +114,15 @@ function ProgressCardList({ items }: { items: HiringProgressItem[] }) {
             </div>
           </div>
 
-          <div className="min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Link
               href={`/employer/jobs/${item.jobPostId}`}
-              className="block truncate text-[15px] font-bold text-text-strong hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+              className="block min-w-0 max-w-full truncate text-[15px] font-bold text-text-strong hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
               title={item.title}
             >
               {item.title}
             </Link>
+            <JobPromotionBadges featuredUntil={item.featuredUntil} urgentUntil={item.urgentUntil} />
           </div>
 
           <div className="grid grid-cols-2 gap-3 border-t border-border-subtle/70 pt-3 sm:grid-cols-5">
