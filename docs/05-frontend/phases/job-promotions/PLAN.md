@@ -91,7 +91,7 @@ Qua `localhost:8080`, tài khoản demo Mây Xanh:
 
 ## Đợt 2 — mua lẻ và trang Admin (hạn chót 15/12/2026)
 
-> **Trạng thái: đã code F1, F4b, F6b (2026-11-29, nhánh `job-promotions-dot2`), chưa kiểm F7 đợt 2.** Typecheck web / server sạch, 910/910 test server.
+> **Trạng thái: đã code F1, F4b, F6b (2026-11-29, nhánh `job-promotions-dot2`); F7 đợt 2 đã kiểm, còn mục 4.** Typecheck web / server sạch, 910/910 test server.
 >
 > - Hook: `usePromotionProducts`, `usePromotionCheckout`, `usePromotionPurchases`, `useAdminPromotionStats`, `useUpdatePromotionProduct`, `useAdminSubscriptionPlans`, `useUpdateSubscriptionPlan` (`hooks/useJobPromotions.ts`).
 > - `lib/payment-checkout.ts`: chuyển sang cổng (form SePay / link VNPay, Momo) dùng chung cho gói và mua lẻ. Lần mua lẻ đang chờ lưu loại và số lượt trong `sessionStorage` theo `orderCode`, để trang return ghi "Đã cộng N lượt …". API trạng thái chỉ trả `kind`, không trả số lượt.
@@ -111,6 +111,33 @@ Qua `localhost:8080`, tài khoản demo Mây Xanh:
 >   Backend thêm `GET /admin/subscription-plans` trả mọi gói, kể cả gói ngừng bán, để Admin bật bán lại được.
 > - Nhật ký: nhãn `PAYMENT_COMPLETED` đổi "Thanh toán gói" → "Thanh toán", vì nhãn này dùng cho cả hai loại đơn.
 > - Chưa làm: tạo gói mới trên giao diện (plan không yêu cầu); xoá mô tả gói (API chưa nhận chuỗi rỗng).
+>
+> **Kiểm F7 đợt 2 qua 8080 (2026-11-29, `DEV_SKIP_PAYMENT_GATEWAY=true`, Mây Xanh + Admin):**
+>
+> - Mục 1 qua.
+>   - Admin hạ lượt làm mới của gói Doanh nghiệp về 0 bằng hộp thoại sửa gói, đổi giá làm mới lẻ thành 11.000đ.
+>   - Tin [Kiểm 0.5 #2] hiện "Đã dùng hết lượt trong gói và lượt mua thêm" và nút "Mua thêm lượt". Nút dẫn tới `#mua-luot` và cuộn đúng; khối mua thấy giá 11.000đ.
+>   - Nhập 21 lượt thì báo lỗi, nút bị khoá. Mua 1 lượt qua SePay thì trang return báo "Đã cộng 1 lượt làm mới cho công ty".
+>   - Số dư thành mua lẻ 1/2, còn 1 lượt. Lịch sử có 2 dòng (11.000đ và 12.000đ).
+>   - Làm mới tin với hộp xác nhận ghi "lượt làm mới mua lẻ", sau đó thẻ về trạng thái hết lượt.
+>   - Số liệu Admin cập nhật: 9 lượt, 23.000đ.
+>   - Đã trả hạn mức về 20 và giá về 10.000đ.
+> - Mục 5 qua (sửa gói, sửa giá lẻ, số liệu theo khoảng ngày).
+> - Mục 6 qua: ở 375px khối mua lượt và trang Admin không tràn ngang. Sau khi kiểm, khoảng đệm thẻ mua giảm xuống `p-4` dưới `sm`.
+> - Mục 2 và 3 qua: chủ dự án tự kiểm với SePay sandbox thật (`DEV_SKIP=false`), Mây Xanh, 2026-11-29.
+>   - Mua 5 lượt nổi bật, 250.000đ ⇒ "Đã thanh toán". Số dư nổi bật còn 10 (gói 0/5, mua lẻ 0/5).
+>   - Mua 5 lượt tuyển gấp, 100.000đ, rồi huỷ trên trang SePay ⇒ "Đã huỷ", không cộng lượt.
+>   - Sau đó mua gói Doanh nghiệp ⇒ gói mới có lượt 5 / 5 / 20. Khối số dư không còn cột mua lẻ: 5 lượt nổi bật mua lẻ chưa dùng mất cùng gói cũ, đúng Q4.
+> - Chưa kiểm mục 4: Mây Xanh chưa có tài khoản thành viên không phải quản trị viên.
+> - Ghi nhận sau khi kiểm (đã đối chiếu DB): bảng lịch sử mua lượt vẫn ghi lần mua thuộc gói cũ là "Đã thanh toán" và "Hết hạn 27/02/2027".
+>   - Cột "Hết hạn" lấy `endDate` của gói gắn với lần mua. Gói cũ (mua 29/11 lúc 14:31) đã `CANCELLED` nhưng giữ nguyên `endDate`.
+>   - Lần kiểm này ngày trùng với gói mới (mua 29/11 lúc 22:19), vì cả hai cùng là gói 90 ngày mua trong một ngày.
+>   - Số dư thì đúng: lượt lẻ của gói cũ không còn được tính.
+>   - Nếu mua gói mới vào ngày khác, bảng sẽ ghi ngày khác, nhưng vẫn ghi "Đã thanh toán" như thể lượt còn dùng được.
+>   - Đã sửa (29/11): `JobPromotionPurchaseDto.subscriptionState` = ACTIVE | EXPIRED | REPLACED (server tính từ trạng thái và hạn của gói). Lần mua đã thanh toán mà gói khác ACTIVE thì bảng ghi "Hết hạn"; cột Hết hạn ghi "Khi đổi gói" nếu REPLACED; dưới bảng có một câu giải thích. Đã kiểm qua 8080: 3 lần mua của gói cũ hiện "Khi đổi gói · Hết hạn".
+> - Trang quay về `/employer/subscription/return/*` nằm ngoài shell portal nên thiếu `data-role="employer"` và hiện màu cobalt. Đã thêm vào 3 trang, giờ `brand-500` = violet.
+> - Dữ liệu thêm trên Neon từ lần kiểm sandbox: 2 lần mua lẻ (một đã thanh toán, một đã huỷ), một kỳ gói Doanh nghiệp mới, các payment đi kèm.
+> - Dữ liệu thêm trên Neon: lần mua lẻ thứ 2 của Mây Xanh (1 lượt làm mới, 11.000đ, đã dùng cho [Kiểm 0.5 #2]).
 
 ### F1 — Type và hook (đợt 2)
 

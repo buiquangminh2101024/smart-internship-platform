@@ -24,7 +24,16 @@ export function describePurchase(type: JobPromotionType, quantity: number): stri
   return `${quantity} lượt ${TYPE_LABEL[type]}`;
 }
 
-export function toJobPromotionPurchaseDto(purchase: PurchaseWithDetails): JobPromotionPurchaseDto {
+// Gói bị huỷ khi mua gói mới (Q4) vẫn giữ endDate ⇒ phải xét cả trạng thái, không chỉ ngày.
+function subscriptionState(
+  subscription: { status: string; endDate: Date },
+  now: Date,
+): JobPromotionPurchaseDto["subscriptionState"] {
+  if (subscription.endDate.getTime() <= now.getTime()) return "EXPIRED";
+  return subscription.status === "ACTIVE" ? "ACTIVE" : "REPLACED";
+}
+
+export function toJobPromotionPurchaseDto(purchase: PurchaseWithDetails, now: Date = new Date()): JobPromotionPurchaseDto {
   return {
     id: purchase.id,
     type: purchase.type,
@@ -35,6 +44,7 @@ export function toJobPromotionPurchaseDto(purchase: PurchaseWithDetails): JobPro
     amount: purchase.amount,
     status: purchase.status,
     subscriptionEndsAt: purchase.companySubscription.endDate.toISOString(),
+    subscriptionState: subscriptionState(purchase.companySubscription, now),
     employerEmail: purchase.employer.user.email,
     activatedAt: purchase.activatedAt?.toISOString() ?? null,
     createdAt: purchase.createdAt.toISOString(),
@@ -109,7 +119,7 @@ export class JobPromotionPurchaseService implements PromotionPurchasePaymentHook
     const employer = await this.employerRepository.findByUserId(userId);
     if (!employer) throw new AppError(404, "Employer profile not found");
     const { items, hasMore, nextCursor } = await this.jobPromotionPurchaseRepository.listByCompany(employer.companyId, cursor);
-    return { items: items.map(toJobPromotionPurchaseDto), hasMore, ...(nextCursor ? { nextCursor } : {}) };
+    return { items: items.map((item) => toJobPromotionPurchaseDto(item)), hasMore, ...(nextCursor ? { nextCursor } : {}) };
   }
 
   // ─── PromotionPurchasePaymentHooks (gọi từ PaymentsService) ────────────────

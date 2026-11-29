@@ -909,6 +909,11 @@ export interface JobPromotionPurchaseDto {
   status: JobPromotionPurchaseStatus;
   /** Lượt hết hạn cùng gói của lần mua. */
   subscriptionEndsAt: string;
+  /**
+   * Gói của lần mua: ACTIVE = còn dùng; EXPIRED = hết hạn; REPLACED = bị huỷ khi mua gói
+   * mới (Q4, endDate giữ nguyên). Khác ACTIVE ⇒ lượt chưa dùng của lần mua đã mất.
+   */
+  subscriptionState: "ACTIVE" | "EXPIRED" | "REPLACED";
   employerEmail: string;
   activatedAt: string | null;
   createdAt: string;

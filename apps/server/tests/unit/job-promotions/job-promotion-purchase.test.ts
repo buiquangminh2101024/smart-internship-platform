@@ -3,7 +3,8 @@
 // checkout, kích hoạt / huỷ idempotent, kiểm quyền ở trang return dùng chung với mua gói.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { JobPromotionPurchaseService } from "../../../src/modules/job-promotions/job-promotion-purchase.service";
+import { JobPromotionPurchaseService, toJobPromotionPurchaseDto } from "../../../src/modules/job-promotions/job-promotion-purchase.service";
+import type { PurchaseWithDetails } from "../../../src/modules/job-promotions/job-promotion-purchase.repository";
 import { SubscriptionsService } from "../../../src/modules/subscriptions/subscriptions.service";
 import type { PaymentOrderStatus } from "../../../src/modules/payments/payments.service";
 import { AppError } from "../../../src/shared/errors/AppError";
@@ -239,4 +240,29 @@ test("đơn mua gói ⇒ như cũ, thêm kind SUBSCRIPTION", async () => {
     kind: "SUBSCRIPTION",
     companySubscriptionStatus: "ACTIVE",
   });
+});
+
+test("DTO lịch sử: subscriptionState theo trạng thái và hạn của gói (gói bị thay giữ endDate)", () => {
+  const now = new Date("2026-11-29T12:00:00Z");
+  const later = new Date("2027-02-27T07:31:00Z");
+  const earlier = new Date("2026-11-01T00:00:00Z");
+  const purchase = (status: string, endDate: Date) =>
+    ({
+      id: "p1",
+      type: "FEATURED",
+      quantity: 5,
+      unitPrice: 20000,
+      durationDays: 7,
+      amount: 100000,
+      status: "ACTIVE",
+      activatedAt: now,
+      createdAt: now,
+      employer: { user: { email: "hr@example.com" } },
+      companySubscription: { status, endDate },
+      _count: { promotions: 0 },
+    }) as unknown as PurchaseWithDetails;
+  assert.equal(toJobPromotionPurchaseDto(purchase("ACTIVE", later), now).subscriptionState, "ACTIVE");
+  assert.equal(toJobPromotionPurchaseDto(purchase("CANCELLED", later), now).subscriptionState, "REPLACED");
+  assert.equal(toJobPromotionPurchaseDto(purchase("ACTIVE", earlier), now).subscriptionState, "EXPIRED");
+  assert.equal(toJobPromotionPurchaseDto(purchase("EXPIRED", earlier), now).subscriptionState, "EXPIRED");
 });

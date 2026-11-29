@@ -87,25 +87,42 @@ function PurchaseHistory() {
             </tr>
           </thead>
           <tbody>
-            {data.items.map((item) => (
-              <tr key={item.id} className="border-t border-border-subtle">
-                <td className="px-4 py-3 font-num tabular-nums">{formatVnDate(item.createdAt)}</td>
-                <td className="px-4 py-3 text-text-strong">
-                  <span className="font-num tabular-nums">{item.quantity}</span> lượt {PROMOTION_UNIT_LABEL[item.type]}
-                </td>
-                <td className="px-4 py-3 font-num tabular-nums">
-                  {item.status === "ACTIVE" ? `${item.used} / ${item.quantity}` : "—"}
-                </td>
-                <td className="px-4 py-3 font-num tabular-nums">{formatVnd(item.amount)}</td>
-                <td className="px-4 py-3 font-num tabular-nums">{formatVnDate(item.subscriptionEndsAt)}</td>
-                <td className="px-4 py-3">
-                  <Badge tone={PURCHASE_STATUS_LABEL[item.status].tone}>{PURCHASE_STATUS_LABEL[item.status].label}</Badge>
-                </td>
-              </tr>
-            ))}
+            {data.items.map((item) => {
+              // Lần mua đã thanh toán nhưng gói của nó đã hết hạn hoặc bị thay bằng gói mới (Q4).
+              const lapsed = item.status === "ACTIVE" && item.subscriptionState !== "ACTIVE";
+              const replaced = lapsed && item.subscriptionState === "REPLACED";
+              const status = lapsed ? { label: "Hết hạn", tone: "neutral" as const } : PURCHASE_STATUS_LABEL[item.status];
+              return (
+                <tr key={item.id} className="border-t border-border-subtle">
+                  <td className="px-4 py-3 font-num tabular-nums">{formatVnDate(item.createdAt)}</td>
+                  <td className="px-4 py-3 text-text-strong">
+                    <span className="font-num tabular-nums">{item.quantity}</span> lượt {PROMOTION_UNIT_LABEL[item.type]}
+                  </td>
+                  <td className="px-4 py-3 font-num tabular-nums">
+                    {item.status === "ACTIVE" ? `${item.used} / ${item.quantity}` : "—"}
+                  </td>
+                  <td className="px-4 py-3 font-num tabular-nums">{formatVnd(item.amount)}</td>
+                  <td className="px-4 py-3">
+                    {replaced ? (
+                      <span className="text-text-muted">Khi đổi gói</span>
+                    ) : (
+                      <span className="font-num tabular-nums">{formatVnDate(item.subscriptionEndsAt)}</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge tone={status.tone}>{status.label}</Badge>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </Card>
+      {data.items.some((item) => item.status === "ACTIVE" && item.subscriptionState !== "ACTIVE") ? (
+        <p className="text-[13px] text-text-muted">
+          Lượt mua lẻ đi cùng gói lúc mua. Khi gói hết hạn hoặc bạn mua gói mới, lượt chưa dùng của lần mua đó không còn dùng được.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -190,7 +207,7 @@ export function PromotionPurchaseSection() {
     );
   } else {
     body = (
-      <Card padding="lg" className="grid gap-5">
+      <Card padding="sm" className="grid gap-5 sm:p-8">
         <fieldset className="grid gap-2" disabled={!canBuy}>
           <legend className="mb-2 text-sm font-medium text-text-strong">Loại lượt</legend>
           <div className="grid gap-3 sm:grid-cols-3">
