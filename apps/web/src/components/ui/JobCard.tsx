@@ -14,6 +14,10 @@ export interface JobCardProps {
   salary?: string | undefined;
   tags?: string[] | undefined;
   isNew?: boolean | undefined;
+  /** AD-30 — tin đang nổi bật (chỉ khối Việc làm nổi bật truyền). */
+  featured?: boolean | undefined;
+  /** AD-30 — tin còn hiệu lực tuyển gấp. */
+  urgent?: boolean | undefined;
   /** Trạng thái tin — hiện badge theo từ vựng chung (Nháp/Chờ duyệt/...). */
   status?: JobPostStatus | undefined;
   /** Công ty đã được Admin xác minh. */
@@ -37,6 +41,8 @@ export function JobCard({
   salary,
   tags = [],
   isNew,
+  featured,
+  urgent,
   status,
   verified,
   deadline,
@@ -48,7 +54,8 @@ export function JobCard({
 
   return (
     <Card padding="md" interactive={!!onClick || !!href} onClick={onClick} className={`grid gap-3${href ? " relative" : ""}`}>
-      <div className="flex items-start justify-between gap-3">
+      {/* flex-wrap: thẻ hẹp (khối Việc làm nổi bật 3 cột) thì huy hiệu xuống dòng thay vì cắt tên tin. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 border border-brand-100 text-sm font-extrabold text-brand-700">
             {company.charAt(0).toUpperCase()}
@@ -70,8 +77,18 @@ export function JobCard({
             </span>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {statusInfo ? <Badge tone={statusInfo.tone}>{statusInfo.label}</Badge> : null}
+          {featured ? (
+            <Badge tone="brand" icon="star">
+              Nổi bật
+            </Badge>
+          ) : null}
+          {urgent ? (
+            <Badge tone="danger" icon="zap">
+              Tuyển gấp
+            </Badge>
+          ) : null}
           {isNew ? <Badge tone="accent">Mới</Badge> : null}
         </div>
       </div>

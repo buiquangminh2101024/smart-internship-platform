@@ -9,6 +9,12 @@ export interface SubscriptionPlanWriteData {
   durationDays?: number;
   price?: number;
   isActive?: boolean;
+  // AD-30 — hạn mức tăng hiển thị.
+  featuredQuota?: number;
+  featuredDays?: number;
+  urgentQuota?: number;
+  urgentDays?: number;
+  refreshQuota?: number;
 }
 
 // Catalog do Admin quản lý — dùng chung 1 bảng cho cả public listing (chỉ
@@ -22,6 +28,11 @@ export class SubscriptionPlanRepository {
 
   findActive(db: Db = this.prisma): Promise<SubscriptionPlan[]> {
     return db.subscriptionPlan.findMany({ where: { isActive: true }, orderBy: { price: "asc" } });
+  }
+
+  /** Admin — mọi gói, kể cả đang ngừng bán (AD-30 đợt 2, trang /admin/subscription-plans). */
+  findAll(db: Db = this.prisma): Promise<SubscriptionPlan[]> {
+    return db.subscriptionPlan.findMany({ orderBy: [{ price: "asc" }, { createdAt: "asc" }] });
   }
 
   findById(id: string, db: Db = this.prisma): Promise<SubscriptionPlan | null> {

@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import type { JobPost, JobPostStatus } from "@sip/shared-types";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { JobPromotionBadges } from "@/components/employer/JobPromotionBadges";
 import { formatDecimal } from "@/lib/dashboard-format";
 import { useEmployerJobPostStats, useEmployerJobPosts } from "@/hooks/useJobPosts";
 import { JOB_STATUS_LABEL, JOB_TYPE_LABEL, formatDate, formatDeadline, formatSalary } from "@/lib/job-post-display";
@@ -296,6 +297,9 @@ function EmployerJobsContent() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-text-strong">{job.title}</span>
                     <Badge tone={statusInfo.tone}>{statusInfo.label}</Badge>
+                    {job.status === "PUBLISHED" ? (
+                      <JobPromotionBadges featuredUntil={job.featuredUntil} urgentUntil={job.urgentUntil} />
+                    ) : null}
                   </div>
                   <JobMeta job={job} />
                   <JobStatusNote job={job} />

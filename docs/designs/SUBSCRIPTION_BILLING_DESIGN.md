@@ -13,6 +13,7 @@ Nhà tuyển dụng (company) phải **trả tiền để đăng một số lư�
 Danh sách gói do Admin quản lý (giống các bảng catalog hiện có: `Skill`, `Industry`...).
 
 - `name`, `jobPostQuota` (số bài đăng tối đa), `price` (`Int`, đơn vị VND — không dùng `Decimal` vì tiền tệ chỉ VND, không có phần thập phân, nhất quán với `JobPost.salaryMin/salaryMax`), `durationDays`, `description`, `isActive`.
+- *(AD-30, 2026-11-29)* Hạn mức tăng hiển thị mỗi kỳ gói: `featuredQuota` / `featuredDays` (nổi bật), `urgentQuota` / `urgentDays` (tuyển gấp), `refreshQuota` (làm mới, không có số ngày). Mặc định 0 lượt / 7 ngày. Gói mẫu: Cơ bản 0 / 1 / 3, Tiêu chuẩn 2 / 3 / 10, Doanh nghiệp 5 / 5 / 20 (nổi bật / tuyển gấp / làm mới). Số lượt đã dùng đếm từ `job_promotions` theo `companySubscriptionId`, không lưu counter; lượt hết cùng kỳ gói, đổi gói không chuyển lượt. Chi tiết: `docs/06-backend/job-promotions/PLAN.md`.
 
 ### 2.2 `CompanySubscription`
 
@@ -27,6 +28,12 @@ Tham khảo `Payment.java` trong dự án Java `event-ticketing-platform` (`serv
 
 - `companySubscriptionId`, `amount` (`Int`, VND), `status` (enum `PENDING | COMPLETED | FAILED`).
 - Không đổi nhiều lần — là "ý định", khác với `Transaction` (mỗi lần gọi cổng).
+- *(AD-30 đợt 2, migration `20261130120000_add_job_promotion_purchases`)* Một payment trả cho **một kỳ gói hoặc một lần mua lẻ lượt tăng hiển thị**: `companySubscriptionId` bỏ bắt buộc, thêm `promotionPurchaseId` (unique); CHECK `num_nonnulls("companySubscriptionId", "promotionPurchaseId") = 1`. Hai FK đều `ON DELETE RESTRICT`. `Transaction`, `PaymentCallbackLog`, adapter của 3 cổng không đổi.
+
+### 2.3a `JobPromotionProduct`, `JobPromotionPurchase` — mua lẻ lượt tăng hiển thị (AD-30 đợt 2)
+
+- `JobPromotionProduct` (`job_promotion_products`): catalog giá lẻ, khoá chính là `type` (`FEATURED | URGENT | REFRESH`) nên đúng một dòng mỗi loại; `unitPrice` (VND một lượt), `durationDays` (null với làm mới), `isActive`. Migration seed sẵn theo Q1: nổi bật 50.000đ / 7 ngày, tuyển gấp 20.000đ / 7 ngày, làm mới 10.000đ. Admin chỉ sửa qua `PATCH /admin/job-promotion-products/:type`.
+- `JobPromotionPurchase` (`job_promotion_purchases`): một lần mua `quantity` lượt một loại. Chụp `unitPrice`, `durationDays` lúc mua; `amount = quantity × unitPrice` (CHECK). Gắn với gói `ACTIVE` lúc mua (`companySubscriptionId`), lượt hết hạn cùng gói. `status`: `PENDING → ACTIVE | FAILED | CANCELLED`, `activatedAt` khi thanh toán xong. Số lượt đã dùng = đếm `job_promotions` theo `purchaseId` (không lưu counter, giống quota tin đăng).
 
 ### 2.4 `Transaction` — mỗi lần gọi cổng thanh toán
 

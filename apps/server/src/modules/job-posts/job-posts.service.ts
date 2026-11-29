@@ -14,6 +14,7 @@ import type {
   EmployerJobPostListQuery,
   JobPost as JobPostDto,
   JobPostAttentionSummary,
+  FeaturedJobPostsQuery,
   JobPostSearchQuery,
   JobPostStats,
   ModerationQueueIdsResponse,
@@ -62,6 +63,14 @@ type CompanyQuotaTarget = Pick<Company, "id" | "verifiedAt">;
 
 /** AD-29 bước 9 — chỉ API của Admin kèm điểm chất lượng (Q1). */
 const ADMIN_DTO = { withQuality: true } as const;
+
+/**
+ * Cột ghi khi tin lên PUBLISHED. AD-30 — `listedAt` (thứ tự /jobs, lượt làm mới đẩy lên)
+ * bắt đầu bằng đúng `publishedAt`.
+ */
+function publishColumns(at: Date = new Date()): JobPostWriteData {
+  return { status: "PUBLISHED", publishedAt: at, listedAt: at };
+}
 
 /** AD-29 bước 7 — số lô duyệt / từ chối hàng loạt mỗi Admin mỗi phút (chung hai loại). */
 export const BULK_MODERATION_PER_MINUTE = 10;
@@ -261,13 +270,30 @@ export class JobPostsService {
     return candidate?.id ?? null;
   }
 
-  /** Chi tiết công khai — chỉ tin PUBLISHED, mỗi lượt xem tăng viewCount. */
-  async getPublicDetail(id: string): Promise<JobPostDto> {
+  /**
+   * AD-30 — khối "Việc làm nổi bật" (trang chủ, đầu /jobs). Ghi lượt xuất hiện cho các tin
+   * trả về; ghi lỗi chỉ log, không làm hỏng phản hồi.
+   */
+  async listFeatured(query: FeaturedJobPostsQuery & { limit: number }): Promise<JobPostDto[]> {
+    const rows = await this.jobPostRepository.findFeatured({ cityId: query.cityId, industryId: query.industryId }, query.limit);
+    try {
+      await this.jobPostRepository.recordFeaturedImpressions(rows.map((row) => row.id));
+    } catch (error) {
+      this.logger.warn("Không ghi được lượt xuất hiện khối nổi bật", { error });
+    }
+    return rows.map((row) => toJobPostDto(row, { publicOnly: true }));
+  }
+
+  /**
+   * Chi tiết công khai — chỉ tin PUBLISHED, mỗi lượt xem tăng viewCount. `fromFeatured`
+   * (AD-30, `?src=featured`) ⇒ tính thêm một lượt bấm từ khối nổi bật.
+   */
+  async getPublicDetail(id: string, options: { fromFeatured?: boolean } = {}): Promise<JobPostDto> {
     const jobPost = await this.requireJobPost(id);
     if (jobPost.status !== "PUBLISHED") {
       throw new AppError(404, "Job post not found");
     }
-    await this.jobPostRepository.incrementViewCount(id);
+    await this.jobPostRepository.incrementViewCount(id, { featuredClick: options.fromFeatured === true });
     return toJobPostDto({ ...jobPost, viewCount: jobPost.viewCount + 1 }, { publicOnly: true });
   }
 
@@ -523,7 +549,7 @@ export class JobPostsService {
         },
         tx,
       );
-      return this.jobPostRepository.update(id, { status: "PUBLISHED", publishedAt: now, ...submission }, tx);
+      return this.jobPostRepository.update(id, { ...publishColumns(now), ...submission }, tx);
     });
 
     // AD-23 — tin vừa hiển thị và đã bật tự mời (đặt lúc tạo tin) ⇒ mời ngay, không chờ.
@@ -582,7 +608,7 @@ export class JobPostsService {
         tx,
         jobPost,
         "PENDING",
-        { status: "PUBLISHED", publishedAt: new Date() },
+        publishColumns(),
         { action: "APPROVED", actorId },
       );
       await this.notifyCompanyEmployers(jobPost.companyId, "JOB_POST_APPROVED", { jobPostId: id, jobPostTitle: jobPost.title }, tx);
@@ -833,7 +859,7 @@ export class JobPostsService {
       tx,
       post.id,
       "PENDING",
-      kind === "APPROVE" ? { status: "PUBLISHED", publishedAt: new Date() } : { status: "DRAFT" },
+      kind === "APPROVE" ? publishColumns() : { status: "DRAFT" },
       (fresh) => {
         if (kind === "APPROVE") return { action: "APPROVED", actorId, bulk: true };
         // Lý do tự sinh tính lại từ điểm đọc SAU khi đổi trạng thái (lối chấm nền có thể vừa ghi).

@@ -34,6 +34,8 @@ function row(id: string, overrides: Partial<HiringProgressRow> = {}): HiringProg
     acceptedInvitations: 1,
     interviewing: 1,
     hired: 0,
+    featuredUntil: null,
+    urgentUntil: null,
     ...overrides,
   };
 }
@@ -118,9 +120,17 @@ test("buildHiringProgress: chuyển đúng các trường, ownedByViewer theo ng
     autoOutreachEnabled: true,
     ownedByViewer: true,
     matchScoresAt: "2026-11-11T03:50:00.000Z",
+    featuredUntil: null,
+    urgentUntil: null,
   });
   assert.equal(items[1]?.ownedByViewer, false);
   assert.equal(items[1]?.expiresAt, null);
+});
+
+test("buildHiringProgress: mốc nổi bật / tuyển gấp chỉ trả khi còn hiệu lực (AD-30)", () => {
+  const { items } = buildHiringProgress([row("j1", { featuredUntil: inDays(2), urgentUntil: inDays(-1) })], "emp-1", NOW);
+  assert.equal(items[0]?.featuredUntil, inDays(2).toISOString());
+  assert.equal(items[0]?.urgentUntil, null);
 });
 
 test("EmployerDashboardService.hiringProgress: đọc tiến độ theo công ty của người xem, so người đăng tin bằng employerId", async () => {

@@ -10,6 +10,11 @@ export function toSubscriptionPlanDto(plan: PrismaSubscriptionPlan): Subscriptio
     durationDays: plan.durationDays,
     price: plan.price,
     isActive: plan.isActive,
+    featuredQuota: plan.featuredQuota,
+    featuredDays: plan.featuredDays,
+    urgentQuota: plan.urgentQuota,
+    urgentDays: plan.urgentDays,
+    refreshQuota: plan.refreshQuota,
     createdAt: plan.createdAt.toISOString(),
     updatedAt: plan.updatedAt.toISOString(),
   };

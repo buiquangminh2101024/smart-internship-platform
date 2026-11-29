@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { CatalogItem, JobPostExperienceFilter, JobPostType } from "@sip/shared-types";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -112,34 +112,24 @@ function FilterFields({ filters, onChange, catalogs, isCandidate, layout }: Fiel
   );
 
   const matchSwitch = isCandidate ? (
-    <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm text-text-body">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={filters.minMatch}
-        onClick={() => onChange((prev) => ({ ...prev, minMatch: !prev.minMatch }))}
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-brand-200 ${
-          filters.minMatch ? "bg-brand-600" : "bg-text-subtle"
-        }`}
-      >
-        <span
-          aria-hidden
-          className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
-            filters.minMatch ? "translate-x-5" : "translate-x-0.5"
-          }`}
-        />
-      </button>
-      <span>
-        Chỉ tin phù hợp với tôi <span className="font-num tabular-nums">(≥ 70%)</span>
-      </span>
-    </label>
+    <FilterSwitch checked={filters.minMatch} onToggle={() => onChange((prev) => ({ ...prev, minMatch: !prev.minMatch }))}>
+      Chỉ tin phù hợp với tôi <span className="font-num tabular-nums">(≥ 70%)</span>
+    </FilterSwitch>
   ) : null;
+
+  // AD-30 — khách và ứng viên đều lọc được.
+  const urgentSwitch = (
+    <FilterSwitch checked={filters.urgent} onToggle={() => onChange((prev) => ({ ...prev, urgent: !prev.urgent }))}>
+      Chỉ tin tuyển gấp
+    </FilterSwitch>
+  );
 
   if (stacked) {
     return (
       <div className="grid gap-4">
         {selects}
         {skillFilter}
+        {urgentSwitch}
         {matchSwitch}
       </div>
     );
@@ -149,9 +139,36 @@ function FilterFields({ filters, onChange, catalogs, isCandidate, layout }: Fiel
       <div className="grid grid-cols-3 gap-2 lg:grid-cols-5">{selects}</div>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <div className="w-full max-w-md">{skillFilter}</div>
-        {matchSwitch}
+        <div className="flex flex-wrap items-center gap-x-6">
+          {urgentSwitch}
+          {matchSwitch}
+        </div>
       </div>
     </div>
+  );
+}
+
+function FilterSwitch({ checked, onToggle, children }: { checked: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm text-text-body">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={onToggle}
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-brand-200 ${
+          checked ? "bg-brand-600" : "bg-text-subtle"
+        }`}
+      >
+        <span
+          aria-hidden
+          className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+            checked ? "translate-x-5" : "translate-x-0.5"
+          }`}
+        />
+      </button>
+      <span>{children}</span>
+    </label>
   );
 }
 

@@ -11,6 +11,7 @@ const SCORED_REASONS: ReadonlySet<string> = new Set<JobQualityScoredReason>([
   "PUBLISHED_EDIT",
   "MANUAL",
   "SCRIPT",
+  "PROMOTION",
 ]);
 
 export interface JobQualityColumnsRow {

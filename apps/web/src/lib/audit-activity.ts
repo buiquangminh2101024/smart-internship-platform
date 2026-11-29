@@ -55,6 +55,8 @@ export const ACTION_META: Record<string, { label: string; group: AuditActionGrou
   JOB_REPORT_RESOLVED: { label: "Bỏ qua báo cáo", group: "JOB_POST" },
   // Không chỗ nào ghi action này nữa; giữ nhãn để đọc được dữ liệu cũ.
   JOB_REPORT_REJECTED: { label: "Bác báo cáo", group: "JOB_POST" },
+  // AD-30 — nhà tuyển dụng dùng lượt nổi bật / tuyển gấp / làm mới.
+  JOB_PROMOTION_APPLIED: { label: "Tăng hiển thị tin", group: "JOB_POST" },
   COMPANY_SUBMITTED: { label: "Gửi xác minh công ty", group: "COMPANY" },
   COMPANY_AUTO_VERIFIED: { label: "Tự xác minh công ty", group: "COMPANY" },
   COMPANY_VERIFIED: { label: "Xác minh công ty", group: "COMPANY" },
@@ -64,7 +66,7 @@ export const ACTION_META: Record<string, { label: string; group: AuditActionGrou
   CATALOG_ENTRY_RENAME_APPROVED: { label: "Duyệt đổi tên", group: "CATALOG" },
   CATALOG_ENTRY_REJECTED: { label: "Từ chối mục danh mục", group: "CATALOG" },
   CATALOG_ENTRY_MERGED: { label: "Gộp mục danh mục", group: "CATALOG" },
-  PAYMENT_COMPLETED: { label: "Thanh toán gói", group: "PAYMENT" },
+  PAYMENT_COMPLETED: { label: "Thanh toán", group: "PAYMENT" },
   USER_SUSPENDED: { label: "Khoá tài khoản", group: "ACCOUNT" },
   USER_REACTIVATED: { label: "Mở khoá tài khoản", group: "ACCOUNT" },
   USER_SESSIONS_REVOKED: { label: "Đăng xuất mọi thiết bị", group: "ACCOUNT" },

@@ -57,14 +57,16 @@ export class SubscriptionsService {
     return plans.map(toSubscriptionPlanDto);
   }
 
+  async listAllPlans(): Promise<SubscriptionPlanDto[]> {
+    const plans = await this.subscriptionPlanRepository.findAll();
+    return plans.map(toSubscriptionPlanDto);
+  }
+
   async createPlan(dto: CreateSubscriptionPlanRequest): Promise<SubscriptionPlanDto> {
-    const plan = await this.subscriptionPlanRepository.create({
-      name: dto.name,
-      description: dto.description ?? null,
-      jobPostQuota: dto.jobPostQuota,
-      durationDays: dto.durationDays,
-      price: dto.price,
-    });
+    // dto đã qua zod (createSubscriptionPlanSchema) ⇒ chỉ còn cột hợp lệ; hạn mức tăng
+    // hiển thị (AD-30) không gửi thì DB dùng mặc định 0 lượt / 7 ngày.
+    const { description, ...columns } = dto;
+    const plan = await this.subscriptionPlanRepository.create({ ...columns, description: description ?? null });
     return toSubscriptionPlanDto(plan);
   }
 
@@ -186,13 +188,19 @@ export class SubscriptionsService {
       throw new AppError(404, "Order not found");
     }
 
+    // AD-30 đợt 2 — đơn mua lẻ lượt tăng hiển thị dùng chung 3 trang return; kiểm quyền theo công ty của lần mua.
+    if (result.kind === "PROMOTION_PURCHASE") {
+      if (result.companyId !== employer.companyId) throw new AppError(404, "Order not found");
+      return { status: result.status, kind: result.kind, promotionPurchaseStatus: result.promotionPurchaseStatus };
+    }
+
     const companySubscription = await this.companySubscriptionRepository.findById(result.companySubscriptionId);
     // Không tiết lộ sự tồn tại của đơn hàng thuộc company khác — trả 404 giống hệt trường hợp không tìm thấy.
     if (!companySubscription || companySubscription.companyId !== employer.companyId) {
       throw new AppError(404, "Order not found");
     }
 
-    return { status: result.status, companySubscriptionStatus: companySubscription.status };
+    return { status: result.status, kind: result.kind, companySubscriptionStatus: companySubscription.status };
   }
 
   /**
@@ -208,13 +216,23 @@ export class SubscriptionsService {
       throw new AppError(404, "Order not found");
     }
 
+    if (result.kind === "PROMOTION_PURCHASE") {
+      if (result.companyId !== employer.companyId) throw new AppError(404, "Order not found");
+      const status = await this.paymentsService.reportClientCancellation(orderCode);
+      // Đọc lại: lần mua vừa chuyển CANCELLED (hoặc giữ nguyên nếu IPN đã về trước).
+      const after = await this.paymentsService.findStatusByOrderCode(orderCode);
+      const promotionPurchaseStatus =
+        after?.kind === "PROMOTION_PURCHASE" ? after.promotionPurchaseStatus : result.promotionPurchaseStatus;
+      return { status, kind: result.kind, promotionPurchaseStatus };
+    }
+
     const companySubscription = await this.companySubscriptionRepository.findById(result.companySubscriptionId);
     if (!companySubscription || companySubscription.companyId !== employer.companyId) {
       throw new AppError(404, "Order not found");
     }
 
     const status = await this.paymentsService.reportClientCancellation(orderCode);
-    return { status, companySubscriptionStatus: companySubscription.status };
+    return { status, kind: result.kind, companySubscriptionStatus: companySubscription.status };
   }
 
   private async requireEmployer(userId: string) {

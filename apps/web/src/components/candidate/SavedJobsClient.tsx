@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { isActiveUntil } from "@/lib/job-promotions";
 import type { SavedJobEntry } from "@sip/shared-types";
 import { useSavedJobs, useUnsaveJob } from "@/hooks/useSavedJobs";
 import { Button } from "@/components/ui/Button";
@@ -97,6 +98,7 @@ function SavedJobItem({ entry, onUnsave, isUnsaving }: SavedJobItemProps) {
         salary={formatSalary(jobPost)}
         deadline={inactive ? undefined : formatDeadline(jobPost.expiresAt)}
         isNew={isRecentlyPublished(jobPost.publishedAt)}
+        urgent={isActiveUntil(jobPost.urgentUntil)}
         verified={jobPost.company.isVerified}
         footer={footer}
       />

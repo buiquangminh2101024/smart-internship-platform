@@ -1,8 +1,17 @@
 import { randomBytes } from "node:crypto";
-import type { PaymentMethod, PaymentProvider, PaymentStatus, PrismaClient, TransactionStatus } from "@prisma/client";
+import type {
+  JobPromotionPurchaseStatus,
+  Payment,
+  PaymentMethod,
+  PaymentProvider,
+  PaymentStatus,
+  PrismaClient,
+  TransactionStatus,
+} from "@prisma/client";
 import { AppError } from "../../shared/errors/AppError";
 import type { Logger } from "../../shared/logger";
 import type { PaymentGatewayAdapter, RawIpnPayload } from "../../shared/ports/PaymentGatewayAdapter";
+import type { PromotionPurchasePaymentHooks } from "../../shared/ports/PromotionPurchasePaymentHooks";
 import type { AuditLogService } from "../audit-log/audit-log.service";
 import type { CompanyRepository } from "../companies/company.repository";
 import type { NotificationsService } from "../notifications/notifications.service";
@@ -26,6 +35,20 @@ type CheckoutResult = {
   paymentForm?: { action: string; fields: Record<string, string> };
 };
 
+/** Kết quả tra đơn cho trang return — một trong hai nhánh (AD-30 đợt 2). */
+export type PaymentOrderStatus =
+  | { status: PaymentStatus; kind: "SUBSCRIPTION"; companySubscriptionId: string }
+  | {
+      status: PaymentStatus;
+      kind: "PROMOTION_PURCHASE";
+      promotionPurchaseId: string;
+      companyId: string;
+      promotionPurchaseStatus: JobPromotionPurchaseStatus;
+    };
+
+/** Đích thanh toán: một kỳ gói hoặc một lần mua lẻ lượt tăng hiển thị. */
+type CheckoutTarget = { companySubscriptionId: string } | { promotionPurchaseId: string };
+
 // Module `payments` sở hữu Payment/Transaction/PaymentCallbackLog/PaymentMethod
 // và cả 2 gateway adapter. Gọi ngược CompanySubscriptionRepository (thuộc
 // module `subscriptions`) khi IPN xác nhận thành công — 2 module biết nhau
@@ -45,6 +68,7 @@ export class PaymentsService {
   private readonly userRepository: UserRepository;
   private readonly notificationsService: NotificationsService;
   private readonly auditLogService: AuditLogService;
+  private readonly promotionPurchaseHooks: PromotionPurchasePaymentHooks | undefined;
 
   constructor({
     paymentRepository,
@@ -60,6 +84,7 @@ export class PaymentsService {
     userRepository,
     notificationsService,
     auditLogService,
+    promotionPurchaseHooks,
   }: {
     paymentRepository: PaymentRepository;
     transactionRepository: TransactionRepository;
@@ -74,6 +99,8 @@ export class PaymentsService {
     userRepository: UserRepository;
     notificationsService: NotificationsService;
     auditLogService: AuditLogService;
+    /** Đăng ký bởi jobPromotionsRouter; thiếu (test cũ) thì nhánh mua lẻ báo lỗi. */
+    promotionPurchaseHooks?: PromotionPurchasePaymentHooks;
   }) {
     this.paymentRepository = paymentRepository;
     this.transactionRepository = transactionRepository;
@@ -88,25 +115,28 @@ export class PaymentsService {
     this.userRepository = userRepository;
     this.notificationsService = notificationsService;
     this.auditLogService = auditLogService;
+    this.promotionPurchaseHooks = promotionPurchaseHooks;
   }
 
   /**
    * Tạo Payment(PENDING) + gọi gateway để lấy URL redirect + tạo Transaction(INIT).
-   * `companySubscriptionId` do SubscriptionsService.checkout() tạo trước và truyền vào.
+   * Đích do bên gọi tạo trước và truyền vào: `companySubscriptionId` (SubscriptionsService.checkout)
+   * hoặc `promotionPurchaseId` (JobPromotionPurchaseService.checkout, AD-30 đợt 2).
    */
-  async createCheckout(params: {
-    provider: PaymentProvider;
-    companySubscriptionId: string;
-    amount: number;
-    orderInfo: string;
-    clientIp: string;
-  }): Promise<CheckoutResult> {
+  async createCheckout(
+    params: CheckoutTarget & {
+      provider: PaymentProvider;
+      amount: number;
+      orderInfo: string;
+      clientIp: string;
+    },
+  ): Promise<CheckoutResult> {
     const paymentMethod = await this.requirePaymentMethod(params.provider);
-    const payment = await this.paymentRepository.create({
-      companySubscriptionId: params.companySubscriptionId,
-      amount: params.amount,
-      status: "PENDING",
-    });
+    const target =
+      "promotionPurchaseId" in params
+        ? { promotionPurchaseId: params.promotionPurchaseId }
+        : { companySubscriptionId: params.companySubscriptionId };
+    const payment = await this.paymentRepository.create({ ...target, amount: params.amount, status: "PENDING" });
 
     if (this.paymentsConfig.DEV_SKIP_PAYMENT_GATEWAY) {
       return this.completeDevSkippedCheckout(params.provider, payment.id, paymentMethod.id);
@@ -151,7 +181,7 @@ export class PaymentsService {
     const orderCode = this.buildOrderCode(provider, paymentId);
     await this.transactionRepository.create({ paymentId, paymentMethodId, orderCode, status: "SUCCESS" });
     await this.paymentRepository.updateStatus(paymentId, "COMPLETED");
-    await this.activateSubscriptionForPayment(paymentId);
+    await this.activateForPayment(paymentId);
     await this.recordCompletedPayment(paymentId);
 
     const returnUrls: Record<PaymentProvider, string> = {
@@ -224,7 +254,7 @@ export class PaymentsService {
     await this.paymentRepository.updateStatus(transaction.paymentId, paymentStatus);
 
     if (success) {
-      await this.activateSubscriptionForPayment(transaction.paymentId);
+      await this.activateForPayment(transaction.paymentId);
       await this.recordCompletedPayment(transaction.paymentId);
     }
 
@@ -232,14 +262,26 @@ export class PaymentsService {
   }
 
   /** Dùng bởi SubscriptionsService cho GET /subscriptions/payments/by-order-code/:orderCode — không tin return URL. */
-  async findStatusByOrderCode(orderCode: string): Promise<{ status: PaymentStatus; companySubscriptionId: string } | null> {
+  async findStatusByOrderCode(orderCode: string): Promise<PaymentOrderStatus | null> {
     const transaction = await this.transactionRepository.findByOrderCode(orderCode);
     if (!transaction) return null;
 
     const payment = await this.paymentRepository.findById(transaction.paymentId);
     if (!payment) return null;
 
-    return { status: payment.status, companySubscriptionId: payment.companySubscriptionId };
+    if (payment.promotionPurchaseId) {
+      const owner = await this.requirePromotionHooks().getOwnership(payment.promotionPurchaseId);
+      if (!owner) return null;
+      return {
+        status: payment.status,
+        kind: "PROMOTION_PURCHASE",
+        promotionPurchaseId: payment.promotionPurchaseId,
+        companyId: owner.companyId,
+        promotionPurchaseStatus: owner.status,
+      };
+    }
+    if (!payment.companySubscriptionId) return null;
+    return { status: payment.status, kind: "SUBSCRIPTION", companySubscriptionId: payment.companySubscriptionId };
   }
 
   /**
@@ -270,16 +312,35 @@ export class PaymentsService {
       rawResponse: JSON.stringify({ clientReported: "USER_CANCELLED" }),
     });
     await this.paymentRepository.updateStatus(payment.id, "FAILED");
-    const companySubscription = await this.companySubscriptionRepository.findById(payment.companySubscriptionId);
+    // Mua lẻ: chỉ huỷ đúng lần mua này — KHÔNG gọi cancelPending (hàm đó huỷ gói PENDING
+    // của cả công ty, có thể là một lần mua gói khác đang chờ).
+    if (payment.promotionPurchaseId) {
+      await this.requirePromotionHooks().cancel(payment.promotionPurchaseId);
+      return "FAILED";
+    }
+    const companySubscription = payment.companySubscriptionId
+      ? await this.companySubscriptionRepository.findById(payment.companySubscriptionId)
+      : null;
     if (companySubscription) {
       await this.companySubscriptionRepository.cancelPending(companySubscription.companyId);
     }
     return "FAILED";
   }
 
+  /** Kích hoạt đích của payment vừa COMPLETED: gói như cũ, hoặc lần mua lẻ (idempotent). */
+  private async activateForPayment(paymentId: string): Promise<void> {
+    const payment = await this.paymentRepository.findById(paymentId);
+    if (payment?.promotionPurchaseId) {
+      await this.requirePromotionHooks().activate(payment.promotionPurchaseId);
+      return;
+    }
+    await this.activateSubscriptionForPayment(paymentId);
+  }
+
   private async activateSubscriptionForPayment(paymentId: string): Promise<void> {
     const payment = await this.paymentRepository.findById(paymentId);
-    if (!payment) return;
+    // Payment của lần mua lẻ (không có gói) ⇒ không kích hoạt gói.
+    if (!payment?.companySubscriptionId) return;
 
     const companySubscription = await this.companySubscriptionRepository.findById(payment.companySubscriptionId);
     if (!companySubscription) return;
@@ -301,7 +362,11 @@ export class PaymentsService {
   private async recordCompletedPayment(paymentId: string): Promise<void> {
     try {
       const payment = await this.paymentRepository.findById(paymentId);
-      if (!payment) return;
+      if (payment?.promotionPurchaseId) {
+        await this.recordCompletedPurchasePayment(payment);
+        return;
+      }
+      if (!payment?.companySubscriptionId) return;
       const subscription = await this.companySubscriptionRepository.findById(payment.companySubscriptionId);
       if (!subscription) return;
       const company = await this.companyRepository.findById(subscription.companyId);
@@ -332,6 +397,44 @@ export class PaymentsService {
     } catch (error) {
       this.logger.error("Không ghi được nhật ký/thông báo cho thanh toán thành công", { error, paymentId });
     }
+  }
+
+  /** Như nhánh gói, nội dung theo lần mua: "… mua 3 lượt nổi bật (150.000đ)". */
+  private async recordCompletedPurchasePayment(payment: Payment): Promise<void> {
+    const info = await this.requirePromotionHooks().describe(payment.promotionPurchaseId!);
+    if (!info) return;
+    await this.prisma.$transaction(async (tx) => {
+      await this.auditLogService.record(
+        {
+          actorId: null,
+          actorRole: null,
+          action: "PAYMENT_COMPLETED",
+          entityType: "Company",
+          entityId: info.companyId,
+          summary: `${info.companyName} mua ${info.description} (${payment.amount.toLocaleString("vi-VN")}đ)`,
+          metadata: { paymentId: payment.id, amount: payment.amount, promotionPurchaseId: payment.promotionPurchaseId },
+        },
+        tx,
+      );
+      const adminIds = await this.userRepository.findAdminIds(tx);
+      await this.notificationsService.notifyMany(
+        "PAYMENT_COMPLETED",
+        adminIds,
+        {
+          paymentId: payment.id,
+          companyId: info.companyId,
+          companyName: info.companyName,
+          purchaseDescription: info.description,
+          amount: payment.amount,
+        },
+        tx,
+      );
+    });
+  }
+
+  private requirePromotionHooks(): PromotionPurchasePaymentHooks {
+    if (!this.promotionPurchaseHooks) throw new Error("promotionPurchaseHooks chưa được đăng ký");
+    return this.promotionPurchaseHooks;
   }
 
   private async logCallback(provider: PaymentProvider, raw: RawIpnPayload): Promise<void> {

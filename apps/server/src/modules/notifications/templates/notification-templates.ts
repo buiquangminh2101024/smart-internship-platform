@@ -416,7 +416,9 @@ const templates: { [T in NotificationType]: Renderer<T> } = {
   // Cho Admin, chỉ trong app. Chưa có trang giao dịch cho Admin nên trỏ tới trang công ty (D14).
   PAYMENT_COMPLETED: (data) => ({
     title: "Có thanh toán thành công",
-    body: `${data.companyName} đã thanh toán gói "${data.planName}" (${data.amount.toLocaleString("vi-VN")}đ).`,
+    body: data.purchaseDescription
+      ? `${data.companyName} đã mua ${data.purchaseDescription} (${data.amount.toLocaleString("vi-VN")}đ).`
+      : `${data.companyName} đã thanh toán gói "${data.planName}" (${data.amount.toLocaleString("vi-VN")}đ).`,
     link: `/admin/companies/${data.companyId}`,
     email: null,
   }),

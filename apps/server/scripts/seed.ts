@@ -64,9 +64,17 @@ const paymentMethods: { displayName: string; processorType: "VNPAY" | "MOMO" | "
 // hạn mức/ngày = max(S × C × H / T, C × H) với C = 2, T = 14. DB đã có gói thì
 // migration 20261109120000_add_auto_outreach cập nhật, vì upsert dưới đây không ghi đè.
 const subscriptionPlans = [
-  { name: "Cơ bản", description: "Phù hợp doanh nghiệp mới bắt đầu tuyển dụng", jobPostQuota: 5, durationDays: 30, price: 299000, outreachInvitationDailyQuota: 8, outreachPoolMultiplier: 4 },
-  { name: "Tiêu chuẩn", description: "Tuyển dụng thường xuyên, nhiều vị trí", jobPostQuota: 20, durationDays: 30, price: 799000, outreachInvitationDailyQuota: 14, outreachPoolMultiplier: 5 },
-  { name: "Doanh nghiệp", description: "Tuyển dụng quy mô lớn, không giới hạn theo tháng", jobPostQuota: 100, durationDays: 90, price: 1999000, outreachInvitationDailyQuota: 86, outreachPoolMultiplier: 6 },
+  { name: "Cơ bản", description: "Phù hợp doanh nghiệp mới bắt đầu tuyển dụng", jobPostQuota: 5, durationDays: 30, price: 299000, outreachInvitationDailyQuota: 8, outreachPoolMultiplier: 4, featuredQuota: 0, urgentQuota: 1, refreshQuota: 3 },
+  { name: "Tiêu chuẩn", description: "Tuyển dụng thường xuyên, nhiều vị trí", jobPostQuota: 20, durationDays: 30, price: 799000, outreachInvitationDailyQuota: 14, outreachPoolMultiplier: 5, featuredQuota: 2, urgentQuota: 3, refreshQuota: 10 },
+  { name: "Doanh nghiệp", description: "Tuyển dụng quy mô lớn, không giới hạn theo tháng", jobPostQuota: 100, durationDays: 90, price: 1999000, outreachInvitationDailyQuota: 86, outreachPoolMultiplier: 6, featuredQuota: 5, urgentQuota: 5, refreshQuota: 20 },
+];
+
+// AD-30 đợt 2 — giá lẻ một lượt (Q1). Migration 20261130120000_add_job_promotion_purchases
+// đã chèn sẵn 3 dòng này; upsert không ghi đè giá Admin đã sửa.
+const jobPromotionProducts = [
+  { type: "FEATURED" as const, unitPrice: 50000, durationDays: 7 },
+  { type: "URGENT" as const, unitPrice: 20000, durationDays: 7 },
+  { type: "REFRESH" as const, unitPrice: 10000, durationDays: null },
 ];
 
 async function seedCatalog<T>(name: string, values: T[], upsert: (value: T) => Promise<unknown>) {
@@ -104,6 +112,9 @@ async function main() {
   );
   await seedCatalog("subscription plans", subscriptionPlans, (item) =>
     prisma.subscriptionPlan.upsert({ where: { name: item.name }, update: {}, create: item }),
+  );
+  await seedCatalog("job promotion products", jobPromotionProducts, (item) =>
+    prisma.jobPromotionProduct.upsert({ where: { type: item.type }, update: {}, create: item }),
   );
 }
 

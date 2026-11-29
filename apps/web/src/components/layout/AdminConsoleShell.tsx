@@ -25,6 +25,7 @@ const NAV_ITEMS: SideNavItem[] = [
   { label: "Danh mục học vấn", icon: "graduation-cap", href: "/admin/education-catalog", matchNested: true },
   { label: "Người dùng", icon: "users", href: "/admin/users", matchNested: true },
   { label: "Báo cáo vi phạm", icon: "flag", href: "/admin/job-reports", matchNested: true },
+  { label: "Gói dịch vụ", icon: "credit-card", href: "/admin/subscription-plans" },
   { label: "Nhật ký hoạt động", icon: "scroll-text", href: "/admin/activity" },
   { label: "Cài đặt", icon: "settings", href: "/admin/settings" },
 ];
@@ -37,6 +38,7 @@ const PAGE_TITLES: Array<{ prefix: string; title: string; subtitle: string }> = 
   { prefix: "/admin/education-catalog", title: "Danh mục học vấn", subtitle: "Quản lý trường đại học và chuyên ngành đào tạo." },
   { prefix: "/admin/users", title: "Người dùng", subtitle: "Quản lý tài khoản ứng viên và nhà tuyển dụng." },
   { prefix: "/admin/job-reports", title: "Báo cáo vi phạm", subtitle: "Xem xét và xử lý các tin tuyển dụng bị báo cáo." },
+  { prefix: "/admin/subscription-plans", title: "Gói dịch vụ", subtitle: "Gói, giá lượt mua lẻ và số liệu tăng hiển thị." },
   { prefix: "/admin/notifications", title: "Thông báo", subtitle: "Cập nhật hệ thống và cảnh báo kiểm duyệt." },
   { prefix: "/admin/activity", title: "Nhật ký hoạt động", subtitle: "Theo dõi lịch sử thao tác quản trị và hệ thống." },
   { prefix: "/admin/settings", title: "Cài đặt hệ thống", subtitle: "Quản lý bảo mật tài khoản quản trị." },

@@ -18,6 +18,9 @@ const deletions: { name: string; run: () => Promise<{ count: number }> }[] = [
   { name: "payment callback logs", run: () => prisma.paymentCallbackLog.deleteMany() },
   { name: "transactions", run: () => prisma.transaction.deleteMany() },
   { name: "payments", run: () => prisma.payment.deleteMany() },
+  // AD-30 đợt 2 — sau payments (FK promotionPurchaseId), trước company subscriptions;
+  // job_promotions đã đi theo job posts (onDelete: Cascade).
+  { name: "job promotion purchases", run: () => prisma.jobPromotionPurchase.deleteMany() },
   { name: "company subscriptions", run: () => prisma.companySubscription.deleteMany() },
   { name: "employers", run: () => prisma.employer.deleteMany() },
   { name: "companies", run: () => prisma.company.deleteMany() },

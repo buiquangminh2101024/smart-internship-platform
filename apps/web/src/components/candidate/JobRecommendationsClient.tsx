@@ -1,6 +1,7 @@
 "use client";
 
 import type { JobRecommendation, ProfileInsightSuggestion } from "@sip/shared-types";
+import { isActiveUntil } from "@/lib/job-promotions";
 import { useJobRecommendations } from "@/hooks/useJobRecommendations";
 import { useCandidateAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/Button";
@@ -66,6 +67,7 @@ function RecommendationItem({ item }: { item: JobRecommendation }) {
       salary={formatSalary(jobPost)}
       deadline={formatDeadline(jobPost.expiresAt)}
       isNew={isRecentlyPublished(jobPost.publishedAt)}
+      urgent={isActiveUntil(jobPost.urgentUntil)}
       verified={jobPost.company.isVerified}
       tags={jobPost.skills.slice(0, 5).map((skill) => skill.name)}
       footer={footer}

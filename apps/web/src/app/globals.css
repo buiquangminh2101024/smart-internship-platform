@@ -13,11 +13,14 @@
 }
 
 /*
- * Token màu thương hiệu InternHub — tham chiếu docs/template_ui/readme.md
- * (bảng màu) + docs/template_ui/styles.css. Pine = Candidate (primary), Indigo
- * = Employer, Plum = Admin, Marigold = accent ấm duy nhất (CTA marketing, chờ
- * xử lý) — không dùng làm màu chính/destructive. Xem AD-3 trong
- * docs/02-architecture/ARCHITECTURE_DECISIONS.md.
+ * Token màu thương hiệu InternHub, giao diện v3 (AD-33 trong
+ * docs/02-architecture/ARCHITECTURE_DECISIONS.md):
+ * - Cobalt: Candidate và trang công khai (mặc định).
+ * - Violet: Employer.
+ * - Amber (`amberbrand-*`): Admin.
+ * - Marigold: "đang chờ con người xử lý", không dùng làm màu chính hay màu huỷ.
+ * Thang pine/indigo/plum ngay dưới đây là di sản của bản v1 (AD-3), còn giữ vì
+ * vài component cũ dùng thẳng. Code mới chỉ dùng alias `brand-*`.
  */
 @theme {
   --color-pine-50: #eaf5f2;
@@ -60,7 +63,7 @@
 
   /*
    * Lớp alias semantic — xem AD-7. Component trong `components/ui/*` chỉ dùng
-   * `brand-*`/`success-*`, không chạm trực tiếp vào pine/indigo/plum, nhờ vậy
+   * `brand-*`/`success-*`, không chạm trực tiếp vào cobalt/violet/amberbrand, nhờ vậy
    * đổi màu theo khu vực chỉ là việc trỏ lại biến ở khối `[data-role]` bên dưới.
    *
    * BẮT BUỘC nằm trong `@theme` (không phải `@theme inline`): chỉ `@theme` sinh
@@ -107,7 +110,8 @@
   --color-brand-800: var(--color-cobalt-800);
 
   /*
-   * Trạng thái "thành công" giữ xanh lá chuẩn mực ở mọi khu vực.
+   * Trạng thái "thành công" giữ xanh lá chuẩn mực ở mọi khu vực (tách khỏi
+   * `brand-*` để badge "Đã xác minh" không đổi màu theo role, xem AD-7).
    */
   --color-success-100: #dcfce7;
   --color-success-600: #16a34a;
@@ -141,8 +145,8 @@
   --color-audit-security: #6250d6;
 
   /*
-   * Chữ số của dashboard (`font-num`): mono hệ thống như mẫu bản C
-   * (docs/temp/ui-compare). Geist Mono nét mảnh, số KPI trông nhạt hơn mẫu.
+   * Chữ số của dashboard (`font-num`): JetBrains Mono (v3), lùi về mono hệ
+   * thống nếu font chưa tải. Admin bản D2 đè về `--font-sans` ở thẻ bọc ngoài.
    */
   --font-num: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }

@@ -19,9 +19,17 @@ import { useCandidateAuthStore } from "@/stores/auth-store";
 
 let toastCounter = 0;
 
-export default function PublicJobDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default function PublicJobDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ src?: string | string[] }>;
+}) {
   const { id } = use(params);
-  const { data: job, isLoading, isError } = usePublicJobPost(id);
+  // AD-30 — mở từ khối "Việc làm nổi bật" ⇒ server đếm thêm một lượt bấm.
+  const { src } = use(searchParams);
+  const { data: job, isLoading, isError } = usePublicJobPost(id, { fromFeatured: src === "featured" });
 
   // Chỉ CANDIDATE đăng nhập mới có thể lưu tin / báo cáo tin
   const user = useCandidateAuthStore((state) => state.user);

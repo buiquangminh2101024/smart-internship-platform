@@ -369,7 +369,11 @@ const CREATE: Record<string, (tx: Tx, data: readonly object[]) => Promise<unknow
   company: (tx, data) => tx.company.createMany({ data: data as Prisma.CompanyCreateManyInput[] }),
   employer: (tx, data) => tx.employer.createMany({ data: data as Prisma.EmployerCreateManyInput[] }),
   companySubscription: (tx, data) => tx.companySubscription.createMany({ data: data as Prisma.CompanySubscriptionCreateManyInput[] }),
-  jobPost: (tx, data) => tx.jobPost.createMany({ data: data as Prisma.JobPostCreateManyInput[] }),
+  // AD-30 — /jobs sắp theo listedAt, bắt đầu bằng publishedAt.
+  jobPost: (tx, data) =>
+    tx.jobPost.createMany({
+      data: (data as Prisma.JobPostCreateManyInput[]).map((row) => ({ ...row, listedAt: row.listedAt ?? row.publishedAt ?? null })),
+    }),
   jobPostSkill: (tx, data) => tx.jobPostSkill.createMany({ data: data as Prisma.JobPostSkillCreateManyInput[] }),
   jobPostMajor: (tx, data) => tx.jobPostMajor.createMany({ data: data as Prisma.JobPostMajorCreateManyInput[] }),
   jobPostModerationAction: (tx, data) => tx.jobPostModerationAction.createMany({ data: data as Prisma.JobPostModerationActionCreateManyInput[] }),

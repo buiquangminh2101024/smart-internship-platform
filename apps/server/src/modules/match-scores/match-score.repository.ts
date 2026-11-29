@@ -181,6 +181,9 @@ export interface HiringProgressRow {
   interviewing: number;
   /** Đơn ACCEPTED, khớp `hiredCount` của thẻ tự mời (0.2). */
   hired: number;
+  /** AD-30 — mốc nổi bật / tuyển gấp (so với now ở tầng trên). */
+  featuredUntil: Date | null;
+  urgentUntil: Date | null;
 }
 
 export class MatchScoreRepository {
@@ -461,7 +464,7 @@ export class MatchScoreRepository {
     return this.prisma.$queryRaw<HiringProgressRow[]>(Prisma.sql`
       SELECT
         j."id" AS "jobPostId", j."title", j."employerId", j."expiresAt", j."hiringTarget",
-        j."autoOutreachEnabled", j."matchScoresAt",
+        j."autoOutreachEnabled", j."matchScoresAt", j."featuredUntil", j."urgentUntil",
         m."matched", m."matchedApplied",
         inv."invited", inv."acceptedInvitations",
         app."interviewing", app."hired"

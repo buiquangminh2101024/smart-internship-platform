@@ -30,6 +30,7 @@ import {
   confirmRequirementsSchema,
   createJobPostSchema,
   employerJobPostListQuerySchema,
+  featuredJobPostsQuerySchema,
   jobPostSearchQuerySchema,
   moderationIdsQuerySchema,
   moderationQueueQuerySchema,
@@ -207,6 +208,10 @@ export function jobPostsRouter(container: AwilixContainer): Router {
       void resolveController().search(req, res, next);
     },
   );
+  // AD-30 — khối nổi bật; đặt trước /job-posts/:id để "featured" không bị hiểu là id.
+  router.get("/job-posts/featured", validate(featuredJobPostsQuerySchema, "query"), (req, res, next) => {
+    void resolveController().featured(req, res, next);
+  });
   router.get("/job-posts/:id", (req, res, next) => {
     void resolveController().publicDetail(req, res, next);
   });

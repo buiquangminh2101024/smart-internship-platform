@@ -7,13 +7,16 @@ import type { CreateJobPostRequest, JobPost, SubmitJobPostResponse } from "@sip/
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useEmployerJobPost } from "@/hooks/useJobPosts";
 import { JOB_STATUS_LABEL, JOB_TYPE_LABEL, daysLeft, formatDate, formatDeadline } from "@/lib/job-post-display";
-import { JobPostContent, JobPostCompanyCard } from "@/components/jobs/JobPostContent";
+import { JobPostContent } from "@/components/jobs/JobPostContent";
 import { JobPostForm, type JobPostFormAction } from "@/components/jobs/JobPostForm";
 import { JobPostSubmitResult } from "@/components/jobs/JobPostSubmitResult";
 import { ModerationBanner } from "@/components/jobs/ModerationBanner";
 import { EmployerJobQuotaNotice } from "@/components/jobs/EmployerJobQuotaNotice";
 import { AutoOutreachCard } from "@/components/employer/AutoOutreachCard";
 import { ApplicationAutomationCard } from "@/components/employer/ApplicationAutomationCard";
+import { JobPromotionCard } from "@/components/employer/JobPromotionCard";
+import { JobPromotionStatsCard } from "@/components/employer/JobPromotionStatsCard";
+import { JobPromotionBadges } from "@/components/employer/JobPromotionBadges";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -225,6 +228,7 @@ function EmployerJobDetail({ params }: { params: Promise<{ id: string }> }) {
           <h1 className="text-2xl font-semibold text-text-strong">{job.title}</h1>
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={status.tone}>{status.label}</Badge>
+            {job.status === "PUBLISHED" ? <JobPromotionBadges featuredUntil={job.featuredUntil} urgentUntil={job.urgentUntil} /> : null}
             <span className="inline-flex items-center gap-1 text-sm text-text-muted">
               <Icon name="map-pin" size={14} />
               {job.cityName ?? job.address ?? "Chưa rõ địa điểm"}
@@ -248,8 +252,11 @@ function EmployerJobDetail({ params }: { params: Promise<{ id: string }> }) {
 
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
+      {/* Cột phải giữ thao tác, ứng viên, tăng hiển thị; hai thẻ cài đặt tự động nằm dưới nội dung tin
+          để hai cột cân nhau. Cột phải cao hơn màn hình nên không dính khi cuộn. */}
       <JobPostContent
         job={job}
+        stickyAside={false}
         aside={
           <>
             <QuickActions
@@ -273,11 +280,6 @@ function EmployerJobDetail({ params }: { params: Promise<{ id: string }> }) {
                 }, "Không xóa được tin nháp, vui lòng thử lại")
               }
             />
-
-            {outreachActive ? <AutoOutreachCard jobId={job.id} published={job.status === "PUBLISHED"} /> : null}
-
-            {/* AD-25 — hiện ở mọi trạng thái: công tắc tự đóng hồ sơ đã phỏng vấn chỉ có tác dụng sau khi tin đóng. */}
-            <ApplicationAutomationCard jobId={job.id} thresholdEditable={outreachActive} />
 
             <Card padding="md" className="grid gap-3">
               <h2 className="text-xs font-semibold tracking-wide text-text-subtle uppercase">Ứng viên</h2>
@@ -311,6 +313,10 @@ function EmployerJobDetail({ params }: { params: Promise<{ id: string }> }) {
               )}
             </Card>
 
+            {/* AD-30 — tăng hiển thị chỉ cho tin đang hiển thị; thống kê hiện khi tin đã từng dùng lượt. */}
+            {job.status === "PUBLISHED" ? <JobPromotionCard jobId={job.id} /> : null}
+            {job.status === "DRAFT" || job.status === "PENDING" ? null : <JobPromotionStatsCard jobId={job.id} />}
+
             <Card padding="md" className="grid gap-2">
               <h2 className="text-xs font-semibold tracking-wide text-text-subtle uppercase">Thông tin chung</h2>
               <dl className="grid gap-2 text-sm">
@@ -334,8 +340,14 @@ function EmployerJobDetail({ params }: { params: Promise<{ id: string }> }) {
                 ) : null}
               </dl>
             </Card>
+          </>
+        }
+        below={
+          <>
+            {outreachActive ? <AutoOutreachCard jobId={job.id} published={job.status === "PUBLISHED"} /> : null}
 
-            <JobPostCompanyCard job={job} />
+            {/* AD-25 — hiện ở mọi trạng thái: công tắc tự đóng hồ sơ đã phỏng vấn chỉ có tác dụng sau khi tin đóng. */}
+            <ApplicationAutomationCard jobId={job.id} thresholdEditable={outreachActive} />
           </>
         }
       />

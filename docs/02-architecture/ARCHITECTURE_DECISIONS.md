@@ -39,6 +39,8 @@ Log các quyết định kiến trúc phát sinh trong quá trình triển khai 
 
 **Ngày:** 2026-09-02 · **Phase liên quan:** 05-frontend Phase 2 (Identity & Access)
 
+> **Cập nhật 2026-11-28 (giao diện v3, PR #28):** bảng màu Pine / Indigo / Plum nói ở phần Ảnh hưởng đã được thay bằng Cobalt / Violet / Amber, xem AD-33. Phần còn lại (phạm vi hai landing, `lucide-react`) giữ nguyên.
+
 **Quyết định:** `docs/05-frontend/phases/phase-02-identity-access/PLAN.md` (bản gốc) chủ trương xây `/` và `/employer` tối giản, không tham chiếu `docs/template_ui`. Quyết định này mở rộng phạm vi cho riêng 2 route đó (không đổi phần hạ tầng auth — middleware/api-client/auth-store/form vẫn giữ nguyên plan gốc):
 
 - `/` (Candidate) và `/employer` được xây thành landing đầy đủ (nhiều section: Hero, Roles, Lifecycle, Featured, EmployerCta/Value props, Stats, Footer), tham khảo bố cục/nội dung có sẵn ở `docs/template_ui/ui_kits/marketing_site` và cấu trúc phổ biến của topcv.vn/itviec.com (Candidate) và tuyendung.topcv.vn (Employer). Viết lại bằng Tailwind trong `apps/web` — không import trực tiếp kit (kit phụ thuộc object `window.InternHubDesignSystem...` không tồn tại trong app Next.js).
@@ -144,6 +146,14 @@ Quyết định này giữ nguyên mô hình backend "một tài khoản một r
 ## AD-7 — Màu thương hiệu theo actor bằng lớp alias token `brand-*` + scope `[data-role]` (`apps/web`)
 
 **Ngày:** 2026-09-12 · **Phase liên quan:** 05-frontend (app shell Employer/Admin, sau Phase 6)
+
+> **Cập nhật 2026-11-28 (giao diện v3, PR #28):** cơ chế alias `brand-*` + `[data-role]` giữ nguyên, nhưng các biến giờ trỏ tới bảng khác:
+> - mặc định là `cobalt-*`;
+> - `employer` là `violet-*`;
+> - `admin` là `amberbrand-*`;
+> - `success-*` không còn trỏ tới `pine-*` mà là mã xanh lá riêng.
+>
+> Các trang marketing `/`, `/employer` cũng dùng `brand-*`; `/employer` và `EmployerHomeHeader` đặt `data-role="employer"`. Chi tiết và các điểm còn tồn: AD-33.
 
 **Quyết định:** AD-3 đưa 4 bảng màu (Pine = Candidate, Indigo = Employer, Plum = Admin, Marigold = accent) vào `apps/web/src/app/globals.css`, nhưng không quy định **component dùng bảng nào**. Trên thực tế cả UI kit (`components/ui/*`) hardcode `pine-*` làm màu mặc định, nên mỗi lần cần một component đúng màu khu vực thì phải ghi đè tại chỗ — ví dụ `!bg-indigo-600 hover:!bg-indigo-700` trên nút "Đăng tin mới" của sidebar Employer, hoặc ternary `role === "employer" ? ... : ...` trong `SideNav`/`PortalTopbar`. Cách này không mở rộng được cho ~15 component × 3 actor.
 
@@ -1179,9 +1189,11 @@ Phần xoá phiên khi chat hết hạn của chatbot (`lib/support-chat-stream.
 
 **Ngày:** 2026-11-22 · **Phase liên quan:** không thuộc phase đánh số. Dòng "Tin nổi bật / đẩy tin trả phí" ở mục 4 của `docs/01-project/FEATURE_BACKLOG.md`. Kế hoạch chi tiết: `docs/06-backend/job-promotions/PLAN.md`, `docs/05-frontend/phases/job-promotions/PLAN.md`.
 
-> **Trạng thái: HOÃN — hướng phát triển sau khoá luận (2026-11-22).** Chưa code, chưa migration. Chủ dự án đã chốt Q1–Q5 của plan backend (xem mục "Câu hỏi đã chốt" ở đó) nhưng quyết định hoãn vì hạn hoàn thành báo cáo với GVHD là trước 06/12/2026 (thông báo Khoa CNTT ngày 05/11/2026). Khi làm lại: duyệt lại AD này với code lúc đó rồi mới bắt đầu bước 1.
+> **Trạng thái: ĐÃ DUYỆT (2026-11-29), ĐỢT 1 VÀ ĐỢT 2 ĐÃ CODE VÀ KIỂM (2026-11-29), đã gộp vào `quang_minh`.** Migration `20261129120000_add_job_promotions` (đợt 1) và `20261130120000_add_job_promotion_purchases` (đợt 2) đã áp lên Neon. Đợt 2: mua lẻ lượt qua VNPay / MoMo / SePay (`Payment` gắn với gói hoặc với một lần mua lẻ), trang Admin `/admin/subscription-plans` (gói, giá lẻ, số liệu tổng); đã kiểm qua 8080 với `DEV_SKIP_PAYMENT_GATEWAY` và qua SePay sandbox thật (mua lẻ, huỷ, mua gói mới ⇒ lượt lẻ chưa dùng mất cùng gói cũ, Q4). Bản đầu (2026-11-22, Q1–Q5 đã chốt) bị hoãn vì hạn nộp báo cáo cho GVHD trước 06/12/2026; nay GVHD cho phép làm tiếp sau 06/12 nên mở lại. *Rà lại 2026-11-29:* đã bổ sung cổng SePay (AD-32) vào mục 3.
+>
+> **Chia đợt:** *Đợt 1* — mục 1, 2 (chỉ lượt theo gói), 4–11 trừ phần mua lẻ và thống kê Admin; **không đụng `payments`**. *Đợt 2* (hạn chót 15/12/2026, nhánh riêng, không xong thì không merge) — mua lẻ (mục 2 phần *Mua lẻ*, mục 3), trang Admin cấu hình gói / giá lẻ, số liệu tổng. Mỗi đợt một migration. Chi tiết: mục "Chia đợt" của plan backend.
 
-**Bối cảnh:** Nhà tuyển dụng chỉ có một cách để tin được nhiều người thấy hơn: chờ tin mới được xếp đầu `/jobs`. Các trang tuyển dụng thực tế đều bán "tin nổi bật", "làm mới tin" và nhãn "tuyển gấp", thường gộp trong gói dịch vụ và có bán lẻ. Hệ thống đã có gói (`SubscriptionPlan`, `CompanySubscription`), thanh toán sandbox VNPay / Momo (AD-6), điểm chất lượng tin (AD-29) và lượt xem theo ngày (`job_post_daily_stats`, AD-16). Nhưng `Payment.companySubscriptionId` bắt buộc, nên mọi khoản thanh toán đều phải là mua gói.
+**Bối cảnh:** Nhà tuyển dụng chỉ có một cách để tin được nhiều người thấy hơn: chờ tin mới được xếp đầu `/jobs`. Các trang tuyển dụng thực tế đều bán "tin nổi bật", "làm mới tin" và nhãn "tuyển gấp", thường gộp trong gói dịch vụ và có bán lẻ. Hệ thống đã có gói (`SubscriptionPlan`, `CompanySubscription`), thanh toán sandbox VNPay / Momo (AD-6) và SePay (AD-32), điểm chất lượng tin (AD-29) và lượt xem theo ngày (`job_post_daily_stats`, AD-16). Nhưng `Payment.companySubscriptionId` bắt buộc, nên mọi khoản thanh toán đều phải là mua gói.
 
 **Quyết định:**
 
@@ -1190,7 +1202,7 @@ Phần xoá phiên khi chat hết hạn của chatbot (`lib/support-chat-stream.
    - *Theo gói:* `SubscriptionPlan` thêm `featuredQuota`, `featuredDays`, `urgentQuota`, `urgentDays`, `refreshQuota` (mặc định 0 / 7). Lượt tính trong khoảng `startDate`–`endDate` của gói đang `ACTIVE`.
    - *Mua lẻ:* bảng catalog `job_promotion_products` (một dòng mỗi loại: giá một lượt, số ngày mỗi lượt, đang bán hay không), Admin sửa. Mỗi lần mua là một dòng `job_promotion_purchases` (loại, số lượt, đơn giá và số ngày chụp lại lúc mua, trạng thái). Lượt mua lẻ **gắn với gói đang `ACTIVE` lúc mua** và hết hạn cùng gói; công ty đang dùng thử hoặc không có gói thì không mua được.
    - Dùng lượt của gói trước, rồi tới lượt mua lẻ cũ nhất. Số ngày của một lượt lấy theo nguồn: lượt của gói dùng `featuredDays` / `urgentDays` của gói, lượt mua lẻ dùng số ngày đã chụp lúc mua.
-3. **`Payment` thanh toán được cho gói hoặc cho lượt mua lẻ.** `Payment.companySubscriptionId` thành không bắt buộc, thêm `Payment.promotionPurchaseId` (unique, không bắt buộc); ràng buộc CHECK trong migration: đúng một trong hai cột có giá trị. IPN thành công thì rẽ nhánh: gói thì kích hoạt gói như cũ, lượt lẻ thì chuyển dòng mua sang `ACTIVE`. Adapter VNPay / Momo, ký chữ ký, idempotency, log callback giữ nguyên. Không tạo bảng thanh toán thứ hai.
+3. **`Payment` thanh toán được cho gói hoặc cho lượt mua lẻ.** `Payment.companySubscriptionId` thành không bắt buộc, thêm `Payment.promotionPurchaseId` (unique, không bắt buộc); ràng buộc CHECK trong migration: đúng một trong hai cột có giá trị. IPN thành công thì rẽ nhánh: gói thì kích hoạt gói như cũ, lượt lẻ thì chuyển dòng mua sang `ACTIVE`. Adapter VNPay / Momo / SePay, ký chữ ký, idempotency, kiểm số tiền IPN của SePay (AD-32 mục 4), log callback giữ nguyên; rẽ nhánh chỉ diễn ra sau các bước chung này. Mua lẻ dùng được cả ba cổng, kể cả checkout dạng form POST của SePay. Huỷ từ trang return ở nhánh lẻ chỉ huỷ lần mua, không đụng gói `PENDING`. Không tạo bảng thanh toán thứ hai.
 4. **Điều kiện dùng lượt.** Tin phải `PUBLISHED`. `FEATURED` cần điểm chất lượng không ở vùng *Đề xuất từ chối* và không có cờ chặn (AD-29; tin chưa có điểm thì chấm ngay rồi xét). Không bật `FEATURED` / `URGENT` khi tin đang còn hiệu lực loại đó. `REFRESH` cách lần làm mới trước (hoặc lúc đăng) tối thiểu 24 giờ. Thời điểm kết thúc = `min(bắt đầu + số ngày, endDate của gói)`. Kiểm lượt và ghi dòng trong một transaction có khoá dòng `CompanySubscription` (`SELECT … FOR UPDATE`) để hai người bấm cùng lúc không vượt lượt.
 5. **Lượt đã dùng không hoàn.** Tin bị đóng, hết hạn, bị gỡ giữa chừng thì ngừng hiển thị vì điều kiện hiển thị luôn có `status = PUBLISHED`; không có job dọn. Mua gói mới giữa kỳ huỷ gói cũ (AD-6 §3.2), nên lượt mua lẻ chưa dùng của gói cũ mất: giao diện mua gói phải cảnh báo.
 6. **Cột phi chuẩn hoá trên `job_posts`:** `featuredUntil`, `urgentUntil`, `listedAt`. Bảng `job_promotions` là nguồn sự thật để đếm và thống kê; ba cột này chỉ để đọc nhanh ở danh sách (huy hiệu, bộ lọc, thứ tự) mà không phải join. Ghi cùng transaction với dòng `job_promotions`.
@@ -1291,3 +1303,56 @@ Phần xoá phiên khi chat hết hạn của chatbot (`lib/support-chat-stream.
 - Shared types: `PaymentProvider` thêm `"SEPAY"`, `CheckoutResponse.paymentForm?`.
 - Web: `PlanCard`, trang subscription (submit form), trang return `/employer/subscription/return/sepay`, `PaymentReturnStatus`.
 - API_CONVENTIONS §12 và SUBSCRIPTION_BILLING_DESIGN §6 bổ sung SePay.
+
+---
+
+## AD-33 — Giao diện v3: bảng màu Cobalt / Violet / Amber, font Be Vietnam Pro, shell chung cho ba khu vực (`apps/web`, sửa một phần AD-3, AD-7)
+
+**Ngày:** 2026-11-28 · **Phase liên quan:** 05-frontend (làm mới giao diện). Nguồn: PR #28 (nhánh `van_phat`, commit `a783235`, `bb2ccbc`), bản sửa lỗi sau đó `9278da4`.
+
+> **Trạng thái: ĐÃ TRIỂN KHAI (gộp vào `quang_minh` 2026-11-28).** Mục này ghi lại quyết định đã thực hiện trong code để tài liệu khớp với giao diện đang chạy.
+
+**Bối cảnh:** bảng màu gốc của `docs/template_ui` (Pine xanh rêu cho Candidate, Indigo, Plum) và font Geist/Arial trong code bị đánh giá là cũ và thiếu đồng bộ giữa ba khu vực. Thành viên nhóm làm lại toàn bộ lớp giao diện trong PR #28.
+
+**Quyết định:**
+
+1. **Bảng màu theo khu vực** (cơ chế alias `brand-*` + `[data-role]` của AD-7 giữ nguyên, chỉ đổi đích trỏ):
+
+   | Khu vực | `data-role` | Bảng | `brand-500` |
+   | --- | --- | --- | --- |
+   | Candidate và trang công khai | (mặc định) | `cobalt-*` | `#2563eb` |
+   | Employer (portal, landing `/employer`) | `employer` | `violet-*` | `#7c3aed` |
+   | Admin (console, trang đăng nhập `/admin`) | `admin` | `amberbrand-*` | `#d97706` |
+
+   - `brand-800` của mỗi bảng là màu gần đen (Cobalt `#0d1117`), dùng cho khối tối; `surface-brand-deep` cũng là `#0d1117`.
+   - `success-{100,600,700}` thành mã xanh lá riêng (`#dcfce7`, `#16a34a`, `#15803d`), không còn trỏ tới `pine-*`. Lý do tách giữ nguyên như AD-7.
+   - Marigold giữ nguyên nghĩa "đang chờ con người xử lý".
+   - Nền và chữ đổi sang thang xám lạnh: `surface-page` `#f4f6f9`, `text-strong` `#0d1117`, `text-body` `#24292f`, `text-muted` `#57606a`.
+   - Trang marketing `/`, `/employer` cũng dùng `brand-*`. Ngoại lệ "marketing dùng thẳng pine/indigo" của AD-7 không còn cần.
+2. **Font:** `next/font` nạp Be Vietnam Pro (400–800) cho `font-sans` và JetBrains Mono cho `font-mono`/`font-num`, khớp với `docs/template_ui/readme.md`. Bỏ Geist và quy tắc ép `body { font-family: Arial }`. Chữ thân mặc định 15px.
+3. **Hình khối:** `Card`/`StatCard` bo 16px kèm bóng rất nhẹ. Thẻ bấm được nhấc 2px khi hover. `Button` bo 10px, nhấn thu nhỏ 0,98. Có thêm `.animate-fade-up` (hiệu ứng vào trang) và `.dot-pattern` (nền trang đăng nhập).
+4. **Shell chung cho ba khu vực:**
+   - `CandidatePortalShell` có sidebar giống Employer/Admin. Sidebar 256px, sticky cao bằng màn hình.
+   - Topbar 64px tự vẽ trong từng shell, tiêu đề và phụ đề trang lấy từ `PAGE_TITLES`; bỏ breadcrumb.
+   - Ngăn kéo mobile rộng 320px.
+   - Route ứng viên cần đăng nhập phải nằm trong `CANDIDATE_ONLY_PREFIXES` của `proxy.ts` (bản sửa `9278da4` thêm `/dashboard`, `/notifications`).
+5. `Input type="password"` có sẵn nút hiện/ẩn mật khẩu.
+
+**Còn tồn (chưa quyết):**
+
+- Brand của Admin (amber `#d97706`) rất gần marigold (`#f0a93a`), nên ở console Admin màu không còn tự phân biệt "hành động chính" với "đang chờ". Tạm thời quy ước: chỗ chờ xử lý luôn có chữ hoặc số kèm theo (`.claude/skills/sip-ui`). Muốn tách hẳn thì phải chọn lại bảng Admin.
+- Thang `pine-*`, `indigo-*`, `plum-*` vẫn khai báo trong `globals.css` vì còn nhiều chỗ dùng thẳng:
+  - `components/candidate/*`, `components/jobs/*`, `CandidateHomeHeader`;
+  - các lớp `.cv-*`;
+  - `Button variant="accent"`, `Badge tone="info"`.
+
+  Ở khu vực ứng viên, những chỗ này hiện màu xanh rêu lệch với Cobalt. Dọn dần sang `brand-*` khi sửa từng file; chưa xoá thang cũ.
+- Một số trang Admin không còn đè `--font-num` về font chữ thường như quy ước dashboard Admin bản D2, nên số hiện bằng JetBrains Mono.
+
+**Ảnh hưởng:**
+
+- `app/globals.css`, `app/layout.tsx`.
+- `components/ui/{Button,Card,Input,JobCard,StatCard}.tsx`.
+- `components/layout/*` (ba shell, `SideNav`, `MobileNavDrawer`, `PortalTopbar`).
+- Các trang marketing, auth, admin.
+- `docs/template_ui/readme.md` được ghi chú lại phần màu, hình khối và motion cho khớp.

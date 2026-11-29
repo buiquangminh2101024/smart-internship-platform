@@ -46,6 +46,11 @@ function toModerationActionDto(action: ModerationActionWithActor): JobPostModera
  * `publicOnly`: API công khai (chỉ kỹ năng đã duyệt, không có `submittedAt`).
  * `withQuality`: chỉ API của Admin (AD-29 Q1) — các lối khác luôn trả `quality: null`.
  */
+/** AD-30 — mốc nổi bật / tuyển gấp chỉ trả khi còn hiệu lực (không có job dọn cột). */
+export function activeUntil(until: Date | null, now: Date = new Date()): string | null {
+  return until && until > now ? until.toISOString() : null;
+}
+
 export function toJobPostDto(
   jobPost: JobPostWithRelations,
   options?: { publicOnly?: boolean; withQuality?: boolean },
@@ -97,6 +102,9 @@ export function toJobPostDto(
     industryId: jobPost.industryId,
     industryName: jobPost.industry?.name ?? null,
     publishedAt: jobPost.publishedAt?.toISOString() ?? null,
+    listedAt: jobPost.listedAt?.toISOString() ?? null,
+    featuredUntil: activeUntil(jobPost.featuredUntil),
+    urgentUntil: activeUntil(jobPost.urgentUntil),
     expiresAt: jobPost.expiresAt?.toISOString() ?? null,
     closedAt: jobPost.closedAt?.toISOString() ?? null,
     viewCount: jobPost.viewCount,

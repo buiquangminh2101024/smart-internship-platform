@@ -1,5 +1,6 @@
 import type { EmployerHiringProgress, HiringProgressItem } from "@sip/shared-types";
 import { ATTENTION_EXPIRING_DAYS } from "../job-posts/job-post.repository";
+import { activeUntil } from "../job-posts/job-post.mapper";
 import type { HiringProgressRow } from "../match-scores/match-score.repository";
 
 // Khối "Tiến độ tuyển" của trang tổng quan Employer (0.3) —
@@ -59,12 +60,12 @@ export function buildHiringProgress(rows: HiringProgressRow[], viewerEmployerId:
 
   return {
     totals,
-    items: top.map((row) => toItem(row, viewerEmployerId)),
+    items: top.map((row) => toItem(row, viewerEmployerId, now)),
     scoredAt: oldest?.toISOString() ?? null,
   };
 }
 
-function toItem(row: HiringProgressRow, viewerEmployerId: string): HiringProgressItem {
+function toItem(row: HiringProgressRow, viewerEmployerId: string, now: Date): HiringProgressItem {
   return {
     jobPostId: row.jobPostId,
     title: row.title,
@@ -79,6 +80,8 @@ function toItem(row: HiringProgressRow, viewerEmployerId: string): HiringProgres
     autoOutreachEnabled: row.autoOutreachEnabled,
     ownedByViewer: row.employerId === viewerEmployerId,
     matchScoresAt: row.matchScoresAt?.toISOString() ?? null,
+    featuredUntil: activeUntil(row.featuredUntil ?? null, now),
+    urgentUntil: activeUntil(row.urgentUntil ?? null, now),
   };
 }
 

@@ -485,7 +485,7 @@ async function countDemoRows(db: Tx | PrismaClient): Promise<Record<string, numb
 interface Built {
   expiryBase: Date;
   subscription: Prisma.CompanySubscriptionCreateManyInput;
-  fixtureUpdates: Array<{ key: FixtureJobKey; id: string; title: string; data: { status: JobPostStatus; publishedAt: Date | null; expiresAt: Date; closedAt: Date | null } }>;
+  fixtureUpdates: Array<{ key: FixtureJobKey; id: string; title: string; data: { status: JobPostStatus; publishedAt: Date | null; listedAt: Date | null; expiresAt: Date; closedAt: Date | null } }>;
   newJobs: Array<{ key: NewJobKey; data: Prisma.JobPostCreateManyInput; skills: string[] }>;
   moderation: Prisma.JobPostModerationActionCreateManyInput[];
   cvs: Prisma.CvCreateManyInput[];
@@ -549,6 +549,8 @@ function buildData(ctx: Context, existing: Existing): Built {
       data: {
         status: plan.status,
         publishedAt,
+        // AD-30 — /jobs sắp theo listedAt.
+        listedAt: publishedAt,
         expiresAt: expiryAt(plan.expiryOffset),
         closedAt: plan.status === "CLOSED" ? ago(CLOSED_DAYS_AGO) : null,
       },
@@ -969,10 +971,11 @@ async function deleteDemo(tx: Tx) {
 async function restoreFixtureJobs(tx: Tx, ctx: Context) {
   for (const job of Object.values(ctx.fixtureJobs)) {
     const current = await tx.jobPost.findUniqueOrThrow({ where: { id: job.id }, select: { publishedAt: true, createdAt: true } });
+    const publishedAt = current.publishedAt ?? current.createdAt;
     const views = await tx.jobPostDailyStat.aggregate({ where: { jobPostId: job.id }, _sum: { views: true } });
     await tx.jobPost.update({
       where: { id: job.id },
-      data: { status: "EXPIRED", closedAt: null, publishedAt: current.publishedAt ?? current.createdAt, viewCount: views._sum.views ?? 0 },
+      data: { status: "EXPIRED", closedAt: null, publishedAt, listedAt: publishedAt, viewCount: views._sum.views ?? 0 },
     });
   }
 }
