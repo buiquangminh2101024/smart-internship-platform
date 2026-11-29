@@ -10,6 +10,10 @@ import { ToastViewport, type ToastData } from "@/components/ui/Toast";
 import { PlanList } from "@/components/employer/PlanList";
 import { SubscriptionStatusCard } from "@/components/employer/SubscriptionStatusCard";
 import { PromotionBalanceCard } from "@/components/employer/PromotionBalanceCard";
+import { PromotionPurchaseSection } from "@/components/employer/PromotionPurchaseSection";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { usePromotionBalance } from "@/hooks/useJobPromotions";
+import { formatVnd, redirectToGateway } from "@/lib/payment-checkout";
 
 let nextToastId = 0;
 
@@ -24,50 +28,34 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("vi-VN");
 }
 
-// SePay (AD-32) nhận checkout bằng form POST từ trình duyệt, không có link GET
-// như VNPay/MoMo — dựng form ẩn với đúng các trường server đã ký rồi submit.
-function submitPaymentForm(form: { action: string; fields: Record<string, string> }) {
-  const element = document.createElement("form");
-  element.method = "POST";
-  element.action = form.action;
-  element.style.display = "none";
-  for (const [name, value] of Object.entries(form.fields)) {
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = name;
-    input.value = value;
-    element.appendChild(input);
-  }
-  document.body.appendChild(element);
-  element.submit();
-}
-
-function formatVnd(amount: number): string {
-  return amount.toLocaleString("vi-VN") + " đ";
-}
-
 export default function EmployerSubscriptionPage() {
   const checkout = useCheckout();
   const { data: history } = useSubscriptionHistory();
   const [checkingOutPlanId, setCheckingOutPlanId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastData[]>([]);
+  // AD-30 đợt 2 — mua gói mới khi còn lượt mua lẻ chưa dùng: lượt lẻ hết cùng gói hiện tại.
+  const { data: balance } = usePromotionBalance();
+  const [pendingCheckout, setPendingCheckout] = useState<{ planId: string; provider: PaymentProvider } | null>(null);
+  const unusedPurchased = (balance?.items ?? []).reduce((sum, item) => sum + Math.max(0, item.purchased - item.purchasedUsed), 0);
 
   function dismissToast(id: number) {
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }
 
+  function requestCheckout(planId: string, provider: PaymentProvider) {
+    if (unusedPurchased > 0) {
+      setPendingCheckout({ planId, provider });
+      return;
+    }
+    void handleCheckout(planId, provider);
+  }
+
   async function handleCheckout(planId: string, provider: PaymentProvider) {
+    setPendingCheckout(null);
     setCheckingOutPlanId(planId);
     try {
       const result = await checkout.mutateAsync({ planId, provider });
-      // Phòng khi return URL của cổng thanh toán không giữ nguyên toàn bộ
-      // query string — trang return đọc lại orderCode từ đây trước tiên.
-      window.sessionStorage.setItem("sip_pending_order_code", result.orderCode);
-      if (result.paymentForm) {
-        submitPaymentForm(result.paymentForm);
-      } else {
-        window.location.href = result.paymentUrl;
-      }
+      redirectToGateway(result);
     } catch (err) {
       // Không hiển thị message chi tiết (lỗi cổng thanh toán, cấu hình, v.v.)
       // cho khách hàng — chỉ log ra console để dev tự tra, còn UI luôn chung
@@ -90,16 +78,18 @@ export default function EmployerSubscriptionPage() {
           ← Quay lại hồ sơ
         </Button>
         <h1 className="text-3xl font-extrabold tracking-tight text-text-strong">Gói dịch vụ</h1>
-        <p className="text-base text-text-muted">Mua hoặc nâng cấp gói đăng tin tuyển dụng.</p>
+        <p className="text-base text-text-muted">Mua gói đăng tin tuyển dụng hoặc mua thêm lượt tăng hiển thị.</p>
       </div>
 
       <SubscriptionStatusCard variant="full" />
 
       <PromotionBalanceCard />
 
+      <PromotionPurchaseSection />
+
       <div className="grid gap-3">
         <h2 className="text-lg font-semibold text-text-strong">Chọn gói</h2>
-        <PlanList onCheckout={handleCheckout} checkingOutPlanId={checkingOutPlanId} />
+        <PlanList onCheckout={requestCheckout} checkingOutPlanId={checkingOutPlanId} />
       </div>
 
       {history && history.items.length > 0 ? (
@@ -133,6 +123,18 @@ export default function EmployerSubscriptionPage() {
           </Card>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        isOpen={pendingCheckout !== null}
+        title="Mua gói mới?"
+        message={`Công ty còn ${unusedPurchased} lượt mua lẻ chưa dùng. Các lượt này sẽ mất cùng gói hiện tại khi gói mới được kích hoạt và không được hoàn tiền.`}
+        confirmLabel="Tiếp tục mua gói"
+        cancelLabel="Giữ gói hiện tại"
+        onConfirm={() => {
+          if (pendingCheckout) void handleCheckout(pendingCheckout.planId, pendingCheckout.provider);
+        }}
+        onCancel={() => setPendingCheckout(null)}
+      />
     </div>
   );
 }

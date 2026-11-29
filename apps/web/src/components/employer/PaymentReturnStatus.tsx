@@ -7,6 +7,8 @@ import { usePaymentStatus, useReportPaymentCancellation } from "@/hooks/useSubsc
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
+import { PROMOTION_UNIT_LABEL } from "@/lib/job-promotions";
+import { readPendingPromotionPurchase } from "@/lib/payment-checkout";
 
 type ReturnProvider = "vnpay" | "momo" | "sepay";
 
@@ -82,6 +84,8 @@ export function PaymentReturnStatus({ provider }: PaymentReturnStatusProps) {
   useEffect(() => {
     if (data?.status === "COMPLETED") {
       void queryClient.invalidateQueries({ queryKey: ["companySubscription"] });
+      void queryClient.invalidateQueries({ queryKey: ["promotionBalance"] });
+      void queryClient.invalidateQueries({ queryKey: ["promotionPurchases"] });
       if (typeof window !== "undefined") window.sessionStorage.removeItem("sip_pending_order_code");
     }
   }, [data?.status, queryClient]);
@@ -104,6 +108,28 @@ export function PaymentReturnStatus({ provider }: PaymentReturnStatusProps) {
   }, [shouldReportClosed, orderCode, data?.status]);
 
   const providerLabel = PROVIDER_LABEL[provider];
+  // AD-30 đợt 2 — payment của một lần mua lẻ lượt tăng hiển thị (kind thiếu = gói, bản cũ).
+  const isPurchase = data?.kind === "PROMOTION_PURCHASE";
+  const pendingPurchase = isPurchase && orderCode ? readPendingPromotionPurchase(orderCode) : null;
+  const retryHref = isPurchase ? "/employer/subscription#mua-luot" : "/employer/subscription";
+  const successContent = (
+    <Card padding="lg" className="grid justify-items-center gap-3 text-center">
+      <Icon name="circle-check" size={32} className="text-success-600" />
+      <p className="text-sm text-text-strong">
+        {isPurchase
+          ? pendingPurchase
+            ? `Thanh toán thành công. Đã cộng ${pendingPurchase.quantity} lượt ${PROMOTION_UNIT_LABEL[pendingPurchase.type]} cho công ty.`
+            : "Thanh toán thành công. Đã cộng lượt tăng hiển thị cho công ty."
+          : "Thanh toán thành công. Gói dịch vụ của bạn đã được kích hoạt."}
+      </p>
+      {isPurchase ? (
+        <p className="text-[13px] text-text-muted">Lượt mua lẻ được dùng sau khi hết lượt trong gói, ở trang chi tiết từng tin đang hiển thị.</p>
+      ) : null}
+      <Button as="a" href="/employer/subscription" className="mx-auto w-fit">
+        {isPurchase ? "Xem lượt tăng hiển thị" : "Xem gói dịch vụ"}
+      </Button>
+    </Card>
+  );
 
   let content: React.ReactNode;
 
@@ -117,22 +143,16 @@ export function PaymentReturnStatus({ provider }: PaymentReturnStatusProps) {
       </Card>
     );
   } else if (data?.status === "COMPLETED") {
-    content = (
-      <Card padding="lg" className="grid justify-items-center gap-3 text-center">
-        <Icon name="circle-check" size={32} className="text-pine-600" />
-        <p className="text-sm text-text-strong">Thanh toán thành công! Gói dịch vụ của bạn đã được kích hoạt.</p>
-        <Button as="a" href="/employer/subscription" className="mx-auto w-fit">
-          Xem gói dịch vụ
-        </Button>
-      </Card>
-    );
+    content = successContent;
   } else if (cancelledByGateway) {
     content = (
       <Card padding="lg" className="grid justify-items-center gap-3 text-center">
         <Icon name="circle-x" size={32} className="text-text-muted" />
-        <p className="text-sm text-text-strong">Bạn đã huỷ giao dịch thanh toán qua {providerLabel}.</p>
-        <Button as="a" href="/employer/subscription" variant="secondary" className="mx-auto w-fit">
-          Chọn gói khác
+        <p className="text-sm text-text-strong">
+          Bạn đã huỷ giao dịch thanh toán qua {providerLabel}.{isPurchase ? " Lượt chưa được cộng." : ""}
+        </p>
+        <Button as="a" href={retryHref} variant="secondary" className="mx-auto w-fit">
+          {isPurchase ? "Mua lại lượt" : "Chọn gói khác"}
         </Button>
       </Card>
     );
@@ -148,29 +168,23 @@ export function PaymentReturnStatus({ provider }: PaymentReturnStatusProps) {
   } else if (isLoading || !data || data.status === "PENDING") {
     content = (
       <Card padding="lg" className="grid justify-items-center gap-3 text-center">
-        <Icon name="loader-circle" size={32} className="animate-spin text-pine-600" />
+        <Icon name="loader-circle" size={32} className="animate-spin text-brand-600 motion-reduce:animate-none" />
         <p className="text-sm text-text-muted">Đang xác nhận thanh toán qua {providerLabel}, vui lòng đợi trong giây lát...</p>
       </Card>
     );
   } else if (isError || data.status === "FAILED") {
     content = (
       <Card padding="lg" className="grid gap-3 text-center">
-        <p className="text-sm text-red-600">Thanh toán không thành công hoặc chưa nhận được xác nhận. Vui lòng thử lại.</p>
-        <Button as="a" href="/employer/subscription" variant="secondary" className="mx-auto w-fit">
+        <p className="text-sm text-red-600">
+          Thanh toán không thành công hoặc chưa nhận được xác nhận.{isPurchase ? " Lượt chưa được cộng." : ""} Vui lòng thử lại.
+        </p>
+        <Button as="a" href={retryHref} variant="secondary" className="mx-auto w-fit">
           Thử lại
         </Button>
       </Card>
     );
   } else {
-    content = (
-      <Card padding="lg" className="grid justify-items-center gap-3 text-center">
-        <Icon name="circle-check" size={32} className="text-pine-600" />
-        <p className="text-sm text-text-strong">Thanh toán thành công! Gói dịch vụ của bạn đã được kích hoạt.</p>
-        <Button as="a" href="/employer/subscription" className="mx-auto w-fit">
-          Xem gói dịch vụ
-        </Button>
-      </Card>
-    );
+    content = successContent;
   }
 
   return (

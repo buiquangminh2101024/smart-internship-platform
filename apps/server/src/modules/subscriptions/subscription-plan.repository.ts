@@ -30,6 +30,11 @@ export class SubscriptionPlanRepository {
     return db.subscriptionPlan.findMany({ where: { isActive: true }, orderBy: { price: "asc" } });
   }
 
+  /** Admin — mọi gói, kể cả đang ngừng bán (AD-30 đợt 2, trang /admin/subscription-plans). */
+  findAll(db: Db = this.prisma): Promise<SubscriptionPlan[]> {
+    return db.subscriptionPlan.findMany({ orderBy: [{ price: "asc" }, { createdAt: "asc" }] });
+  }
+
   findById(id: string, db: Db = this.prisma): Promise<SubscriptionPlan | null> {
     return db.subscriptionPlan.findUnique({ where: { id } });
   }

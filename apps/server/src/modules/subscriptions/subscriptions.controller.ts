@@ -40,6 +40,16 @@ export class SubscriptionsController {
     }
   };
 
+  listAllPlans = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const result = await this.subscriptionsService.listAllPlans();
+      const body: ApiResponse<SubscriptionPlanDto[]> = { success: true, data: result };
+      res.json(body);
+    } catch (error) {
+      next(error);
+    }
+  };
+
   createPlan = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const dto = req.body as CreateSubscriptionPlanRequest;

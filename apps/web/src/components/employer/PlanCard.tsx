@@ -4,16 +4,7 @@ import { useState } from "react";
 import type { PaymentProvider, SubscriptionPlan } from "@sip/shared-types";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-
-const PROVIDERS: { value: PaymentProvider; label: string }[] = [
-  { value: "VNPAY", label: "VNPay" },
-  { value: "MOMO", label: "Momo" },
-  { value: "SEPAY", label: "SePay" },
-];
-
-function formatVnd(amount: number): string {
-  return amount.toLocaleString("vi-VN") + " đ";
-}
+import { PAYMENT_PROVIDERS, formatVnd } from "@/lib/payment-checkout";
 
 interface PlanCardProps {
   plan: SubscriptionPlan;
@@ -45,7 +36,7 @@ export function PlanCard({ plan, onCheckout, loading = false }: PlanCardProps) {
       <div className="grid gap-2">
         <span className="text-sm font-medium text-text-strong">Cổng thanh toán</span>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
-          {PROVIDERS.map((option) => (
+          {PAYMENT_PROVIDERS.map((option) => (
             <label key={option.value} className="flex items-center gap-2 text-sm text-text-body">
               <input
                 type="radio"

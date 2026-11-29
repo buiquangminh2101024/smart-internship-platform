@@ -31,6 +31,10 @@ export function subscriptionsRouter(container: AwilixContainer): Router {
   router.get("/subscription-plans", (req, res, next) => {
     void resolveController().listPlans(req, res, next);
   });
+  // Admin — cả gói đang ngừng bán, để bật bán lại được (AD-30 đợt 2).
+  router.get("/admin/subscription-plans", ...adminGuard, (req, res, next) => {
+    void resolveController().listAllPlans(req, res, next);
+  });
   router.post("/subscription-plans", ...adminGuard, validate(createSubscriptionPlanSchema), (req, res, next) => {
     void resolveController().createPlan(req, res, next);
   });

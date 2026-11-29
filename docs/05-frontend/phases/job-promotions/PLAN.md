@@ -91,6 +91,27 @@ Qua `localhost:8080`, tài khoản demo Mây Xanh:
 
 ## Đợt 2 — mua lẻ và trang Admin (hạn chót 15/12/2026)
 
+> **Trạng thái: đã code F1, F4b, F6b (2026-11-29, nhánh `job-promotions-dot2`), chưa kiểm F7 đợt 2.** Typecheck web / server sạch, 910/910 test server.
+>
+> - Hook: `usePromotionProducts`, `usePromotionCheckout`, `usePromotionPurchases`, `useAdminPromotionStats`, `useUpdatePromotionProduct`, `useAdminSubscriptionPlans`, `useUpdateSubscriptionPlan` (`hooks/useJobPromotions.ts`).
+> - `lib/payment-checkout.ts`: chuyển sang cổng (form SePay / link VNPay, Momo) dùng chung cho gói và mua lẻ. Lần mua lẻ đang chờ lưu loại và số lượt trong `sessionStorage` theo `orderCode`, để trang return ghi "Đã cộng N lượt …". API trạng thái chỉ trả `kind`, không trả số lượt.
+> - `/employer/subscription`: khối `PromotionPurchaseSection` (`#mua-luot`) nằm dưới khối số dư.
+>   - Chọn loại bằng 3 thẻ radio. Loại đang tắt bán thì có nhãn "Tạm ngừng bán".
+>   - Số lượt 1–20, chọn cổng thanh toán, tổng tiền, rồi nút "Thanh toán". Bên dưới là bảng lịch sử mua lượt.
+>   - Không có gói thì khối bị khoá kèm lời nhắc. Thành viên không phải quản trị viên công ty thì chỉ xem giá.
+>   - Mua gói khi còn lượt lẻ chưa dùng thì hiện `ConfirmDialog`.
+> - Thẻ "Tăng hiển thị" ở trang tin:
+>   - Hết lượt mà là quản trị viên công ty thì có nút "Mua thêm lượt" dẫn tới `#mua-luot`. Còn lại vẫn là "Xem các gói".
+>   - Hộp xác nhận ghi đúng nguồn lượt ("trong gói" hay "mua lẻ").
+> - Trang return đọc `kind`: đơn mua lẻ hiện câu, nút và link mua lại riêng. Đơn gói giữ nguyên, chỉ bỏ dấu chấm than và đổi màu `pine` sang `success` / `brand`.
+> - `/admin/subscription-plans` (menu "Gói dịch vụ") có ba khối:
+>   - "Số liệu tăng hiển thị": 7 / 30 / 90 ngày, 4 thẻ, bảng theo loại, dòng lượt xem trước / trong khi nổi bật.
+>   - "Gói dịch vụ": bảng các gói, sửa trong `Dialog`.
+>   - "Giá lẻ": sửa tại chỗ.
+>   Backend thêm `GET /admin/subscription-plans` trả mọi gói, kể cả gói ngừng bán, để Admin bật bán lại được.
+> - Nhật ký: nhãn `PAYMENT_COMPLETED` đổi "Thanh toán gói" → "Thanh toán", vì nhãn này dùng cho cả hai loại đơn.
+> - Chưa làm: tạo gói mới trên giao diện (plan không yêu cầu); xoá mô tả gói (API chưa nhận chuỗi rỗng).
+
 ### F1 — Type và hook (đợt 2)
 
 - `usePromotionProducts()`, `usePromotionCheckout()`, `usePromotionPurchases()`; Admin: `useAdminPromotionStats(range)`, `useUpdatePromotionProduct()`.

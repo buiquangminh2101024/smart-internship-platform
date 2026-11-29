@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { JobPostPromotionsDto, JobPromotionBalanceDto, JobPromotionBalanceItem, JobPromotionType } from "@sip/shared-types";
 import { useApplyPromotion, useJobPromotionHistory, usePromotionBalance } from "@/hooks/useJobPromotions";
+import { useEmployerMe } from "@/hooks/useEmployerMe";
 import { formatVnDate } from "@/lib/dashboard-format";
 import {
   PROMOTION_ACTION_LABEL,
@@ -58,18 +59,23 @@ function confirmMessage(item: JobPromotionBalanceItem, balance: JobPromotionBala
     item.type === "REFRESH"
       ? "Tin lên lại đầu danh sách mới nhất ở trang tìm việc."
       : `${PROMOTION_TYPE_DESCRIPTION[item.type]} Hiệu lực đến ${end}.`;
-  return `${effect} Bạn dùng 1 lượt ${PROMOTION_TYPE_LABEL[item.type].toLowerCase()} trong gói, lượt đã dùng không hoàn lại.`;
+  // Server dùng lượt gói trước, hết mới lấy lượt mua lẻ (đợt 2).
+  const source = item.planUsed < item.planTotal ? "trong gói" : "mua lẻ";
+  return `${effect} Bạn dùng 1 lượt ${PROMOTION_TYPE_LABEL[item.type].toLowerCase()} ${source}, lượt đã dùng không hoàn lại.`;
 }
 
 function PromotionRow({
   item,
   state,
   busy,
+  canBuy,
   onPick,
 }: {
   item: JobPromotionBalanceItem;
   state: JobPostPromotionsDto;
   busy: boolean;
+  /** Quản trị viên công ty ⇒ hết lượt thì mời mua thêm (F4b); thành viên khác xem các gói. */
+  canBuy: boolean;
   onPick: (type: JobPromotionType) => void;
 }) {
   const blocked = blockedNow(item.type, state);
@@ -100,10 +106,18 @@ function PromotionRow({
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[13px] text-text-muted">Đã dùng hết lượt trong gói</span>
-          <Button as="a" href="/employer/subscription" size="sm" variant="ghost" iconAfter="arrow-right">
-            Xem các gói
-          </Button>
+          <span className="text-[13px] text-text-muted">
+            {item.purchased > 0 ? "Đã dùng hết lượt trong gói và lượt mua thêm" : "Đã dùng hết lượt trong gói"}
+          </span>
+          {canBuy ? (
+            <Button as="a" href="/employer/subscription#mua-luot" size="sm" variant="ghost" iconAfter="arrow-right">
+              Mua thêm lượt
+            </Button>
+          ) : (
+            <Button as="a" href="/employer/subscription" size="sm" variant="ghost" iconAfter="arrow-right">
+              Xem các gói
+            </Button>
+          )}
         </div>
       )}
     </li>
@@ -114,6 +128,8 @@ export function JobPromotionCard({ jobId }: { jobId: string }) {
   const balanceQuery = usePromotionBalance();
   const stateQuery = useJobPromotionHistory(jobId);
   const apply = useApplyPromotion(jobId);
+  const { data: me } = useEmployerMe();
+  const canBuy = me?.employer?.isCompanyAdmin ?? false;
   const [picked, setPicked] = useState<JobPromotionType | null>(null);
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
@@ -192,6 +208,7 @@ export function JobPromotionCard({ jobId }: { jobId: string }) {
                 item={item}
                 state={state}
                 busy={apply.isPending}
+                canBuy={canBuy}
                 onPick={(type) => {
                   setFeedback(null);
                   setPicked(type);

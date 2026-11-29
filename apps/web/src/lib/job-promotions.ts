@@ -1,4 +1,9 @@
-import type { JobPromotionErrorCode, JobPromotionType } from "@sip/shared-types";
+import type {
+  JobPromotionErrorCode,
+  JobPromotionPurchaseErrorCode,
+  JobPromotionPurchaseStatus,
+  JobPromotionType,
+} from "@sip/shared-types";
 import { ApiError } from "@/lib/api-client";
 import { formatVnDate, formatVnTime } from "@/lib/dashboard-format";
 
@@ -34,8 +39,40 @@ const ERROR_MESSAGE: Record<JobPromotionErrorCode, string> = {
   PROMOTION_ALREADY_ACTIVE: "Tin đang trong thời gian tăng hiển thị loại này. Bạn dùng lại được khi hết hạn.",
   REFRESH_TOO_SOON: "Tin vừa được làm mới. Mỗi tin làm mới được một lần trong 24 giờ.",
   QUALITY_TOO_LOW: "Tin chưa đủ điều kiện nổi bật. Hãy bổ sung mô tả, yêu cầu và quyền lợi rồi thử lại.",
-  PROMOTION_QUOTA_EXHAUSTED: "Đã dùng hết lượt trong gói. Xem các gói để có thêm lượt.",
+  PROMOTION_QUOTA_EXHAUSTED: "Đã dùng hết lượt trong gói và lượt mua thêm.",
 };
+
+/** Lượt mua lẻ — chữ thường để ghép câu ("3 lượt nổi bật"). */
+export const PROMOTION_UNIT_LABEL: Record<JobPromotionType, string> = {
+  FEATURED: "nổi bật",
+  URGENT: "tuyển gấp",
+  REFRESH: "làm mới",
+};
+
+export const PURCHASE_STATUS_LABEL: Record<
+  JobPromotionPurchaseStatus,
+  { label: string; tone: "success" | "warning" | "danger" | "neutral" }
+> = {
+  PENDING: { label: "Chờ thanh toán", tone: "warning" },
+  ACTIVE: { label: "Đã thanh toán", tone: "success" },
+  FAILED: { label: "Không thành công", tone: "danger" },
+  CANCELLED: { label: "Đã huỷ", tone: "neutral" },
+};
+
+const PURCHASE_ERROR_MESSAGE: Record<JobPromotionPurchaseErrorCode, string> = {
+  NO_ACTIVE_SUBSCRIPTION: "Công ty cần có gói đang dùng mới mua thêm lượt được. Hãy mua gói trước.",
+  PRODUCT_NOT_AVAILABLE: "Loại lượt này đang tạm ngừng bán. Hãy chọn loại khác.",
+};
+
+/** Lỗi checkout mua lẻ: mã đã biết thì dùng câu riêng, còn lại câu chung (không lộ lỗi cổng). */
+export function purchaseErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    const code = error.code as JobPromotionPurchaseErrorCode | undefined;
+    if (code && code in PURCHASE_ERROR_MESSAGE) return PURCHASE_ERROR_MESSAGE[code];
+    if (error.status === 403) return "Chỉ quản trị viên công ty mua được lượt.";
+  }
+  return "Đã có lỗi xảy ra, vui lòng thử lại sau.";
+}
 
 export function formatVnDateTime(value: string): string {
   return `${formatVnTime(value)} ${formatVnDate(value)}`;

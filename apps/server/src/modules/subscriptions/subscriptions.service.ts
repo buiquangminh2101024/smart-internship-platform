@@ -57,6 +57,11 @@ export class SubscriptionsService {
     return plans.map(toSubscriptionPlanDto);
   }
 
+  async listAllPlans(): Promise<SubscriptionPlanDto[]> {
+    const plans = await this.subscriptionPlanRepository.findAll();
+    return plans.map(toSubscriptionPlanDto);
+  }
+
   async createPlan(dto: CreateSubscriptionPlanRequest): Promise<SubscriptionPlanDto> {
     // dto đã qua zod (createSubscriptionPlanSchema) ⇒ chỉ còn cột hợp lệ; hạn mức tăng
     // hiển thị (AD-30) không gửi thì DB dùng mặc định 0 lượt / 7 ngày.
