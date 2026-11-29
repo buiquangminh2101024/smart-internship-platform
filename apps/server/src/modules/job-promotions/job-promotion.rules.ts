@@ -190,7 +190,7 @@ function round2(value: number): number {
 }
 
 /** Tổng trong các ngày [fromKey, toKey] (gồm cả hai đầu). */
-function sumRange(daily: DailyCountsByKey, fromKey: string, toKey: string): DailyPromotionCounts & { days: number } {
+function sumRange(daily: DailyCountsByKey, fromKey: string, toKey: string): RangeTotal {
   const total = { views: 0, applications: 0, featuredImpressions: 0, featuredClicks: 0, days: 0 };
   for (let key = fromKey; key <= toKey; key = addDaysToKey(key, 1)) {
     total.days += 1;
@@ -221,14 +221,74 @@ export function promotionWindowStats(
   daily: DailyCountsByKey,
   now: Date,
 ): PromotionWindowStats {
+  return windowStats(promotion, publishedAt, daily, now).stats;
+}
+
+// ─── Số liệu tổng cho Admin (PLAN Phần 5, đợt 2) ─────────────────────────────
+
+export interface FeaturedLiftInput {
+  startAt: Date;
+  endAt: Date | null;
+  publishedAt: Date | null;
+  daily: DailyCountsByKey;
+}
+
+/**
+ * Lượt xem trung bình mỗi ngày trước / trong lúc nổi bật, gộp mọi lần: cộng lượt xem
+ * và số ngày của từng lần rồi chia (lần dài nặng hơn lần ngắn). Chỉ gộp các lần có
+ * khoảng "trước" để hai con số so được với nhau; không lần nào có ⇒ null.
+ */
+export function aggregateFeaturedLift(
+  items: readonly FeaturedLiftInput[],
+  now: Date,
+): { viewsPerDayBefore: number | null; viewsPerDayDuring: number | null } {
+  let beforeViews = 0;
+  let beforeDays = 0;
+  let duringViews = 0;
+  let duringDays = 0;
+  for (const item of items) {
+    const { beforeTotal, duringTotal } = windowStats(
+      { type: "FEATURED", startAt: item.startAt, endAt: item.endAt },
+      item.publishedAt,
+      item.daily,
+      now,
+    );
+    if (!beforeTotal) continue;
+    beforeViews += beforeTotal.views;
+    beforeDays += beforeTotal.days;
+    duringViews += duringTotal.views;
+    duringDays += duringTotal.days;
+  }
+  if (beforeDays === 0 || duringDays === 0) return { viewsPerDayBefore: null, viewsPerDayDuring: null };
+  return { viewsPerDayBefore: round2(beforeViews / beforeDays), viewsPerDayDuring: round2(duringViews / duringDays) };
+}
+
+/** Ngày đầu của khoảng `range` ngày tính cả hôm nay (giờ Việt Nam), dạng khoá ngày. */
+export function rangeStartKey(range: number, now: Date): string {
+  return addDaysToKey(vnDateKey(now), -(range - 1));
+}
+
+/** 00:00 giờ Việt Nam của khoá ngày. */
+export function vnDayStart(key: string): Date {
+  return new Date(Date.parse(`${key}T00:00:00Z`) - VN_OFFSET_MS);
+}
+
+type RangeTotal = DailyPromotionCounts & { days: number };
+
+function windowStats(
+  promotion: PromotionWindowInput,
+  publishedAt: Date | null,
+  daily: DailyCountsByKey,
+  now: Date,
+): { stats: PromotionWindowStats; beforeTotal: RangeTotal | null; duringTotal: RangeTotal } {
   const startKey = vnDateKey(promotion.startAt);
 
-  let before: JobPromotionPeriodStats | null = null;
+  let beforeTotal: RangeTotal | null = null;
   if (publishedAt) {
     const shownDays = daysBetweenKeys(vnDateKey(publishedAt), startKey);
     const beforeDays = Math.min(BEFORE_STATS_MAX_DAYS, shownDays);
     if (beforeDays >= 1) {
-      before = perDay(sumRange(daily, addDaysToKey(startKey, -beforeDays), addDaysToKey(startKey, -1)));
+      beforeTotal = sumRange(daily, addDaysToKey(startKey, -beforeDays), addDaysToKey(startKey, -1));
     }
   }
 
@@ -241,8 +301,8 @@ export function promotionWindowStats(
   const duringTotal = sumRange(daily, startKey, endKey < startKey ? startKey : endKey);
 
   const isFeatured = promotion.type === "FEATURED";
-  return {
-    before,
+  const stats: PromotionWindowStats = {
+    before: beforeTotal ? perDay(beforeTotal) : null,
     during: perDay(duringTotal),
     featuredImpressions: isFeatured ? duringTotal.featuredImpressions : null,
     featuredClicks: isFeatured ? duringTotal.featuredClicks : null,
@@ -251,4 +311,5 @@ export function promotionWindowStats(
         ? Math.round((duringTotal.featuredClicks / duringTotal.featuredImpressions) * 10_000) / 10_000
         : null,
   };
+  return { stats, beforeTotal, duringTotal };
 }

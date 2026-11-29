@@ -237,7 +237,8 @@ export class PaymentsService {
     if (!transaction) return null;
 
     const payment = await this.paymentRepository.findById(transaction.paymentId);
-    if (!payment) return null;
+    // Payment của lần mua lẻ (AD-30 đợt 2) chưa có nhánh ở đây — bước 2.2 thêm `kind`.
+    if (!payment || !payment.companySubscriptionId) return null;
 
     return { status: payment.status, companySubscriptionId: payment.companySubscriptionId };
   }
@@ -270,7 +271,9 @@ export class PaymentsService {
       rawResponse: JSON.stringify({ clientReported: "USER_CANCELLED" }),
     });
     await this.paymentRepository.updateStatus(payment.id, "FAILED");
-    const companySubscription = await this.companySubscriptionRepository.findById(payment.companySubscriptionId);
+    const companySubscription = payment.companySubscriptionId
+      ? await this.companySubscriptionRepository.findById(payment.companySubscriptionId)
+      : null;
     if (companySubscription) {
       await this.companySubscriptionRepository.cancelPending(companySubscription.companyId);
     }
@@ -279,7 +282,8 @@ export class PaymentsService {
 
   private async activateSubscriptionForPayment(paymentId: string): Promise<void> {
     const payment = await this.paymentRepository.findById(paymentId);
-    if (!payment) return;
+    // Payment của lần mua lẻ (không có gói) ⇒ không kích hoạt gói.
+    if (!payment?.companySubscriptionId) return;
 
     const companySubscription = await this.companySubscriptionRepository.findById(payment.companySubscriptionId);
     if (!companySubscription) return;
@@ -301,7 +305,7 @@ export class PaymentsService {
   private async recordCompletedPayment(paymentId: string): Promise<void> {
     try {
       const payment = await this.paymentRepository.findById(paymentId);
-      if (!payment) return;
+      if (!payment?.companySubscriptionId) return;
       const subscription = await this.companySubscriptionRepository.findById(payment.companySubscriptionId);
       if (!subscription) return;
       const company = await this.companyRepository.findById(subscription.companyId);

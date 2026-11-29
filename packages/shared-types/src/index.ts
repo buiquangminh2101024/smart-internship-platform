@@ -720,9 +720,17 @@ export interface CheckoutResponse {
   paymentForm?: { action: string; fields: Record<string, string> };
 }
 
+/** Payment trả cho một kỳ gói hay một lần mua lẻ lượt tăng hiển thị (AD-30 đợt 2). */
+export type PaymentKind = "SUBSCRIPTION" | "PROMOTION_PURCHASE";
+
 export interface PaymentStatusResponse {
   status: PaymentStatus;
+  /** Đợt 2 — thiếu (bản cũ) nghĩa là SUBSCRIPTION. */
+  kind?: PaymentKind;
+  /** Chỉ khi kind = SUBSCRIPTION. */
   companySubscriptionStatus?: SubscriptionStatus;
+  /** Chỉ khi kind = PROMOTION_PURCHASE. */
+  promotionPurchaseStatus?: JobPromotionPurchaseStatus;
 }
 
 export interface CreateSubscriptionPlanRequest {
@@ -852,6 +860,95 @@ export interface JobPromotionStatsItem extends JobPromotionDto {
 export interface JobPostPromotionsDto extends JobPostPromotionState {
   jobPostId: string;
   items: JobPromotionStatsItem[];
+}
+
+// ─── Tăng hiển thị — đợt 2: mua lẻ + Admin (AD-30) ──────────────────────────
+
+export type JobPromotionPurchaseStatus = "PENDING" | "ACTIVE" | "FAILED" | "CANCELLED";
+
+/** Mã lỗi 409 riêng của mua lẻ (`error.code`). */
+export type JobPromotionPurchaseErrorCode = "NO_ACTIVE_SUBSCRIPTION" | "PRODUCT_NOT_AVAILABLE";
+
+/** GET /job-promotion-products — giá lẻ một lượt; luôn đủ 3 loại, thứ tự FEATURED, URGENT, REFRESH. */
+export interface JobPromotionProductDto {
+  type: JobPromotionType;
+  /** VND một lượt. */
+  unitPrice: number;
+  /** Số ngày hiệu lực mỗi lượt; null với làm mới. */
+  durationDays: number | null;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+/** PATCH /admin/job-promotion-products/:type. `durationDays` không áp cho REFRESH. */
+export interface UpdateJobPromotionProductRequest {
+  unitPrice?: number;
+  durationDays?: number;
+  isActive?: boolean;
+}
+
+/** POST /employer/promotion-purchases — trả `CheckoutResponse` như checkout gói. */
+export interface PromotionCheckoutRequest {
+  type: JobPromotionType;
+  /** 1–20. */
+  quantity: number;
+  provider: PaymentProvider;
+}
+
+/** Một lần mua lẻ (GET /employer/promotion-purchases). */
+export interface JobPromotionPurchaseDto {
+  id: string;
+  type: JobPromotionType;
+  quantity: number;
+  /** Số lượt đã dùng (đếm job_promotions theo lần mua). */
+  used: number;
+  /** Đơn giá và số ngày chụp lúc mua. */
+  unitPrice: number;
+  durationDays: number | null;
+  amount: number;
+  status: JobPromotionPurchaseStatus;
+  /** Lượt hết hạn cùng gói của lần mua. */
+  subscriptionEndsAt: string;
+  employerEmail: string;
+  activatedAt: string | null;
+  createdAt: string;
+}
+
+/** Số liệu một loại trong khoảng chọn. */
+export interface AdminJobPromotionTypeStats {
+  type: JobPromotionType;
+  /** Số lượt đã dùng theo nguồn. */
+  usedFromPlan: number;
+  usedFromPurchase: number;
+  /** Số lần mua lẻ đã thanh toán và số lượt trong các lần đó. */
+  purchaseCount: number;
+  purchasedQuantity: number;
+  /** Doanh thu lẻ (VND) — payments COMPLETED có promotionPurchaseId. */
+  revenue: number;
+}
+
+/** GET /admin/job-promotions/stats?range=7|30|90 (PLAN Phần 5, phần Admin). */
+export interface AdminJobPromotionStatsDto {
+  range: DashboardRange;
+  from: string;
+  to: string;
+  /** Đủ 3 loại, thứ tự FEATURED, URGENT, REFRESH. */
+  byType: AdminJobPromotionTypeStats[];
+  totalRevenue: number;
+  /** Khối "Việc làm nổi bật" trong khoảng chọn. */
+  featuredImpressions: number;
+  featuredClicks: number;
+  /** clicks / impressions (0–1); null khi chưa có lượt xuất hiện. */
+  featuredClickRate: number | null;
+  /**
+   * Lượt xem trung bình mỗi ngày của tin trong lúc nổi bật so với trước đó, gộp mọi lần
+   * nổi bật bắt đầu trong khoảng chọn. null = chưa có lần nào đủ dữ liệu "trước".
+   */
+  featuredViewsPerDayBefore: number | null;
+  featuredViewsPerDayDuring: number | null;
+  /** Số tin đang nổi bật / tuyển gấp lúc này (không phụ thuộc khoảng chọn). */
+  activeFeaturedNow: number;
+  activeUrgentNow: number;
 }
 
 /** GET /job-posts/featured. */
