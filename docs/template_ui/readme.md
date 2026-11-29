@@ -9,9 +9,11 @@ InternHub is an internship recruitment platform for the Vietnamese market. It co
 **Three actors, one lifecycle.**
 | Actor | Surface | Colour |
 | --- | --- | --- |
-| Candidate (student) | Candidate web app | Pine (primary) |
-| Employer (recruiter / HR) | Employer portal | Indigo |
-| Admin (platform) | Admin console | Plum |
+| Candidate (student) | Candidate web app | Cobalt (primary) — *was Pine* |
+| Employer (recruiter / HR) | Employer portal | Violet — *was Indigo* |
+| Admin (platform) | Admin console | Amber — *was Plum* |
+
+> **Update 2026-11-28 — UI v3 (PR #28, ADR AD-33).** The running app (`apps/web/src/app/globals.css`) replaced the Pine / Indigo / Plum palette with **Cobalt / Violet / Amber**, moved to cooler neutrals, rounder cards and a shared sidebar shell for all three actors. The *Visual foundations* section below has been updated to match the code. The kit files in this folder (`tokens/`, `ui_kits/`, `assets/logo-*.svg`) still show the original Pine palette; treat them as layout reference only. When this document and the code disagree, the code wins.
 
 **Feature scope today:** candidate profile & CV management; job-post lifecycle with flexible moderation; search and filter by salary / industry / location; saved jobs; applications with status tracking; real-time messaging; in-app and email notifications.
 
@@ -60,15 +62,21 @@ InternHub is an internship recruitment platform for the Vietnamese market. It co
 **The feeling to hit:** a serious tool that a 20-year-old is not afraid of. Calm, dense, well-lit, no ornament. Closer to a well-made banking dashboard than to a consumer job app — but with generous type and rounded-enough corners that it never feels bureaucratic.
 
 ### Colour
-- **Pine** (`--pine-500` #0E7A67) is the primary: every primary button, active nav item, focus ring, selected state and brand surface. Deliberately not the recruitment-industry default blue; green reads as growth and steadiness in the Vietnamese market without being naïve.
-- **Marigold** (`--marigold-300/500`) is the *only* warm accent: "waiting on a human" (review states), highlights, and marketing CTAs. Never a primary in-app action, never destructive.
-- **Role hues** — Pine (candidate), Indigo `--indigo-500`, Plum `--plum-500` — appear only as a 3px `SideNav` rail inset, the active nav item tint, `RoleBadge`, and the avatar ring. Never a page background.
-- **Neutrals** are a slate with a trace of green so they sit calmly under Pine. Text: 900 strong / 700 body / 500 muted / 400 subtle.
-- **Maximum two background colours per screen**: `--surface-page` (#F4F6F6) for the well, `--surface-card` white for content. `--surface-brand-deep` (#063B33) is the third, reserved for the marketing hero/footer and signed-out shells.
+- **The primary is a per-actor `brand-*` alias** (ADR AD-7), switched by `data-role` on the shell. It covers every primary button, active nav item, focus ring, selected state and brand surface.
+  - **Cobalt** (`cobalt-500` #2563EB) is the default, for the candidate area and public pages.
+  - **Violet** (`violet-500` #7C3AED) is for `data-role="employer"`.
+  - **Amber** (`amberbrand-500` #D97706) is for `data-role="admin"`.
+  - *(v1 used Pine #0E7A67, Indigo and Plum; those scales still exist in `globals.css` as legacy and must not be used in new code.)*
+- **Success** has its own green (`success-600` #16A34A) that does not follow the role, so "Đã xác minh" stays green everywhere.
+- **Marigold** (`--marigold-300/500`) is still the warm accent that means "waiting on a human" (review states). Never a primary in-app action, never destructive.
+  - In the admin console the primary is now amber too, so marigold "waiting" states must always carry a word or a number, never colour alone.
+- **Role hues** appear as the active nav item tint and 3px inset bar, the logo tile, the area pill ("Sinh viên", "HR Portal", "Admin"), `RoleBadge` and the avatar ring. Never a page background.
+- **Neutrals** are a cool, GitHub-like slate. Text: `text-strong` #0D1117 / `text-body` #24292F / `text-muted` #57606A / `text-subtle` #8C959F.
+- **Maximum two background colours per screen**: `--surface-page` (#F4F6F9) for the well, `--surface-card` white for content. `--surface-brand-deep` (#0D1117, near-black) is the third, reserved for the marketing hero/footer and signed-out shells (the `/admin` sign-in page).
 - Semantic colours are soft-fill + dark-ink pairs, never saturated blocks of colour behind body text.
 
 ### Type
-- One family, **Be Vietnam Pro** (300–800), for display through UI — chosen for complete Vietnamese diacritic coverage. **JetBrains Mono** for IDs, timestamps, money and any numeric column (`font-variant-numeric: tabular-nums`).
+- One family, **Be Vietnam Pro** (loaded with `next/font`, 400–800), for display through UI — chosen for complete Vietnamese diacritic coverage. **JetBrains Mono** for IDs, timestamps, money and any numeric column (`font-variant-numeric: tabular-nums`).
 - Scale: 11 · 12 · 13 · 15 · 16 · 18 · 20 · 24 · 30 · 36 · 46 · 58. **15px is the body default**, 13px the UI floor. Never below 13px: stacked Vietnamese tone marks are the first thing to clip.
 - Line heights are generous for the same reason — 1.18 tight display, 1.32 headings, 1.55 body.
 - Weights do the hierarchy work: 800 display, 700 headings, 600 labels/buttons, 500 meta, 400 body. Italics are not used.
@@ -76,29 +84,33 @@ InternHub is an internship recruitment platform for the Vietnamese market. It co
 
 ### Space & layout
 - 4px grid. 8px inside controls, 12–16px inside cards, 24px between cards and panels, 48–80px between marketing sections.
-- App shell is fixed: 248px `SideNav`, 64px top bar, content max 1240px, prose max 68ch. Two-pane list/detail is the house pattern (search + detail, applicants + detail, verification + detail) with the detail pane sticky at `--space-6`.
+- App shell is fixed and shared by all three actors.
+  - The `SideNav` is 256px, sticky at full viewport height, and its item list scrolls inside.
+  - The 64px top bar shows the page title and subtitle (no breadcrumb).
+  - Below 1024px the sidebar becomes a 320px drawer.
+  - Content max 1240px, prose max 68ch. Two-pane list/detail is the house pattern (search + detail, applicants + detail, verification + detail) with the detail pane sticky at `--space-6`.
 - Controls: 32 / 40 / 48px, 40px default; 44px minimum touch target on mobile surfaces.
 
 ### Corners, borders, cards
-- Radii: 3 (checkbox) · 6 · 8 (controls) · **10 (cards — the house radius)** · 14 (dialogs) · 20 · pill (status pills, avatars, toggles).
-- Borders are 1px `--border-subtle` (#E8ECEB) on cards, `--border-default` (#D5DBDA) on inputs; 2px only for checkboxes and the active tab underline.
-- **A card is:** white, 1px subtle border, 10px radius, `--shadow-xs`. That's it. Cards never nest shadows — an inner region becomes `tone="sunken"` (grey, borderless) instead. No coloured left-border cards anywhere except `Toast`, which owns that pattern (3px tone bar).
+- Radii (v3): 3 (checkbox) · 6 · 8 (inputs) · 10 (buttons, nav items) · 12 (icon tiles) · **16 (cards — the house radius)** · 14 (dialogs) · pill (status pills, area pills, avatars, toggles).
+- Borders are 1px `--border-subtle` (#EAEEF2) on cards, `--border-default` (#D0D7DE) on inputs; 2px only for checkboxes and the active tab underline.
+- **A card is:** white, 1px subtle border, 16px radius, a very light `0 1px 3px` shadow. That's it. Cards never nest shadows — an inner region becomes `tone="sunken"` (grey, borderless) instead. No coloured left-border cards anywhere except `Toast`, which owns that pattern (3px tone bar).
 
 ### Elevation
 `--shadow-xs` rest → `md` hover → `lg` floating (toast, popover) → `xl` modal only. All shadows are neutral-tinted rgba(18,25,23,…) — never black, never a coloured glow. Modals sit on `--surface-overlay` (rgba dark, 52%) with a 6px backdrop blur; the sticky marketing header uses `--blur-glass` over 92% white. Transparency and blur appear **only** in those two places.
 
 ### Backgrounds & imagery
-No gradients as decoration. The only gradients in the system are protection scrims: `--scrim-bottom` for text over photography and `--scrim-brand` for the deep-Pine hero panel. No patterns, no textures, no hand-drawn illustration, no generated art.
+No gradients as decoration. The only gradients in the system are protection scrims: `--scrim-bottom` for text over photography and `--scrim-brand` for the deep hero panel. The one pattern is `.dot-pattern` (a faint dot grid), used only behind sign-in screens. No other patterns, no textures, no hand-drawn illustration, no generated art.
 **Imagery direction (not yet supplied):** real, warm-neutral photography of Vietnamese students and workplaces, natural light, candid rather than posed, shallow-but-not-blurred depth, no grain, no colour filters. Full-bleed only in the marketing hero; inside the product, imagery is limited to avatars and company logos. Until real photos exist, `Photo` placeholders in the marketing kit state what shot belongs there.
 
 ### Motion
-Short and functional: **120ms** control feedback, **180ms** surfaces and tab switches, **260ms** overlays entering. One easing curve, `--ease-standard` cubic-bezier(.2,0,.2,1). Nothing bounces, springs, pulses, parallaxes or loops. `prefers-reduced-motion` collapses everything to near-zero (handled in `tokens/base.css`).
+Short and functional: **120–150ms** control feedback, **180–200ms** surfaces and tab switches, **260ms** overlays entering. Nothing bounces, springs, pulses, parallaxes or loops. v3 adds one entrance animation, `.animate-fade-up` (500ms, 12px rise), for the hero or the first block of a page only. Never put it on every list row. `prefers-reduced-motion` collapses everything to near-zero (handled in `tokens/base.css`).
 
 ### States
-- **Hover:** one step darker on filled actions (`--pine-500` → 600), `--surface-hover` grey wash on ghost/rows, and cards go `xs` → `md` shadow. Never opacity fades, never scale-up.
-- **Press:** two steps darker (700) plus a 0.5px downward nudge and `brightness(0.96)`. No shrink.
-- **Focus:** 1px `--border-focus` plus a 3px translucent Pine ring (`--ring-focus`); keyboard focus also gets a 2px Pine outline with 2px offset. Focus is never removed.
-- **Selected:** Pine-50 fill + Pine-500 border (list rows, tabs, active nav, toggled icon buttons).
+- **Hover:** one step darker on filled actions (`brand-500` → 600), `--surface-hover` (#F1F5F9) grey wash on ghost/rows. Clickable cards lift 2px and gain a larger soft shadow. Never opacity fades, never scale-up.
+- **Press:** buttons shrink to `scale(0.98)` (v3; v1 had no shrink).
+- **Focus:** a translucent `brand` ring; keyboard focus also gets a 2px `brand-500` outline. Focus is never removed. Do not use `focus:` background changes on selects, because they mask hover until the user clicks elsewhere. Use `focus-visible:` rings.
+- **Selected:** `brand-50` fill with bold `brand-700` text and a 3px `brand-500` inset bar (active nav); `brand-50` fill + `brand-500` border for rows, tabs and toggled icon buttons.
 - **Disabled:** `--surface-disabled` fill, `--text-subtle` ink, no shadow, `not-allowed` cursor. Never below 40% perceived contrast on text.
 - **Loading:** the button keeps its size and swaps the leading icon; no skeleton shimmer animation.
 
