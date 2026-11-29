@@ -50,40 +50,63 @@ export function planDaysOf(plan: PromotionPlanQuota, type: JobPromotionType): nu
   }
 }
 
+/** Lượt lẻ của một lần mua ACTIVE (đợt 2). */
+export interface PurchaseCredit {
+  id: string;
+  type: JobPromotionType;
+  quantity: number;
+  used: number;
+  /** Chụp lúc mua; null với làm mới. */
+  durationDays: number | null;
+}
+
 /** Nguồn của lượt kế tiếp; null = hết lượt. */
 export interface PromotionSourcePick {
   source: JobPromotionSource;
   durationDays: number | null;
+  /** Chỉ khi source = PURCHASE. */
+  purchaseId: string | null;
 }
 
 /**
- * "Lấy nguồn kế tiếp": lượt gói trước. Đợt 1 chỉ có nhánh gói; đợt 2 thêm nhánh lượt
- * mua lẻ cũ nhất còn dư ngay sau nhánh này (PLAN Phần 3).
+ * "Lấy nguồn kế tiếp" (PLAN Phần 3): lượt gói trước; hết thì lần mua lẻ ACTIVE cũ nhất
+ * còn dư (`purchases` đã xếp cũ nhất trước), số ngày theo số đã chụp lúc mua.
  */
 export function nextPromotionSource(
   plan: PromotionPlanQuota,
   type: JobPromotionType,
   usage: PromotionUsage,
+  purchases: readonly PurchaseCredit[] = [],
 ): PromotionSourcePick | null {
   if ((usage[type] ?? 0) < planTotalOf(plan, type)) {
-    return { source: "PLAN", durationDays: planDaysOf(plan, type) };
+    return { source: "PLAN", durationDays: planDaysOf(plan, type), purchaseId: null };
   }
+  const credit = purchases.find((item) => item.type === type && item.used < item.quantity);
+  if (credit) return { source: "PURCHASE", durationDays: credit.durationDays, purchaseId: credit.id };
   return null;
 }
 
 /** Số dư từng loại; `plan` null = không có gói ACTIVE ⇒ mọi số bằng 0. */
-export function buildBalanceItems(plan: PromotionPlanQuota | null, usage: PromotionUsage): JobPromotionBalanceItem[] {
+export function buildBalanceItems(
+  plan: PromotionPlanQuota | null,
+  usage: PromotionUsage,
+  purchases: readonly PurchaseCredit[] = [],
+): JobPromotionBalanceItem[] {
   return PROMOTION_TYPES.map((type) => {
     const planTotal = plan ? planTotalOf(plan, type) : 0;
     const planUsed = usage[type] ?? 0;
-    const next = plan ? nextPromotionSource(plan, type, usage) : null;
+    const own = plan ? purchases.filter((item) => item.type === type) : [];
+    const purchased = own.reduce((sum, item) => sum + item.quantity, 0);
+    // Một lần mua không thể dùng quá số lượt của nó; chặn để số dư không âm nếu dữ liệu lệch.
+    const purchasedUsed = own.reduce((sum, item) => sum + Math.min(item.used, item.quantity), 0);
+    const next = plan ? nextPromotionSource(plan, type, usage, purchases) : null;
     return {
       type,
       planTotal,
       planUsed,
-      purchased: 0,
-      purchasedUsed: 0,
-      remaining: Math.max(0, planTotal - planUsed),
+      purchased,
+      purchasedUsed,
+      remaining: Math.max(0, planTotal - planUsed) + (purchased - purchasedUsed),
       nextDurationDays: next?.durationDays ?? null,
     };
   });

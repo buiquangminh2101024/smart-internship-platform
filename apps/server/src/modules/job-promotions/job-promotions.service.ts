@@ -12,6 +12,7 @@ import type { EmployerIdentityCache } from "../employers/employer-identity-cache
 import type { JobQualityService } from "../job-posts/job-quality.service";
 import type { CompanySubscriptionRepository } from "../subscriptions/company-subscription.repository";
 import { toJobPromotionDto, toPromotionState } from "./job-promotion.mapper";
+import type { JobPromotionPurchaseRepository } from "./job-promotion-purchase.repository";
 import type { JobPromotionRepository, PromotionJobPost } from "./job-promotion.repository";
 import {
   BEFORE_STATS_MAX_DAYS,
@@ -29,7 +30,7 @@ const REFUSAL_MESSAGES: Record<PromotionRefusal["code"], string> = {
   PROMOTION_ALREADY_ACTIVE: "Tin đang trong thời gian tăng hiển thị loại này.",
   REFRESH_TOO_SOON: "Tin vừa được làm mới. Mỗi tin chỉ làm mới được một lần trong 24 giờ.",
   QUALITY_TOO_LOW: "Tin chưa đủ điều kiện nổi bật.",
-  PROMOTION_QUOTA_EXHAUSTED: "Đã dùng hết lượt trong gói.",
+  PROMOTION_QUOTA_EXHAUSTED: "Đã dùng hết lượt trong gói và lượt mua thêm.",
 };
 
 const TYPE_VERB: Record<JobPromotionType, string> = {
@@ -54,6 +55,7 @@ function formatVnDate(date: Date): string {
 export class JobPromotionsService {
   private readonly prisma: PrismaClient;
   private readonly jobPromotionRepository: JobPromotionRepository;
+  private readonly jobPromotionPurchaseRepository: JobPromotionPurchaseRepository;
   private readonly companySubscriptionRepository: CompanySubscriptionRepository;
   private readonly employerIdentityCache: EmployerIdentityCache;
   private readonly jobQualityService: JobQualityService;
@@ -63,6 +65,7 @@ export class JobPromotionsService {
   constructor(deps: {
     prisma: PrismaClient;
     jobPromotionRepository: JobPromotionRepository;
+    jobPromotionPurchaseRepository: JobPromotionPurchaseRepository;
     companySubscriptionRepository: CompanySubscriptionRepository;
     employerIdentityCache: EmployerIdentityCache;
     jobQualityService: JobQualityService;
@@ -71,6 +74,7 @@ export class JobPromotionsService {
   }) {
     this.prisma = deps.prisma;
     this.jobPromotionRepository = deps.jobPromotionRepository;
+    this.jobPromotionPurchaseRepository = deps.jobPromotionPurchaseRepository;
     this.companySubscriptionRepository = deps.companySubscriptionRepository;
     this.employerIdentityCache = deps.employerIdentityCache;
     this.jobQualityService = deps.jobQualityService;
@@ -83,18 +87,21 @@ export class JobPromotionsService {
     return this.getBalance(companyId);
   }
 
-  /** Số dư của gói ACTIVE; không có gói ⇒ mọi số bằng 0. */
+  /** Số dư của gói ACTIVE (lượt gói + lượt lẻ đã thanh toán); không có gói ⇒ mọi số bằng 0. */
   async getBalance(companyId: string): Promise<JobPromotionBalanceDto> {
     const subscription = await this.companySubscriptionRepository.findActiveByCompany(companyId);
     if (!subscription) {
       return { subscriptionId: null, planName: null, subscriptionEndsAt: null, items: buildBalanceItems(null, {}) };
     }
-    const usage = await this.jobPromotionRepository.countPlanUsage(subscription.id);
+    const [usage, purchases] = await Promise.all([
+      this.jobPromotionRepository.countPlanUsage(subscription.id),
+      this.jobPromotionPurchaseRepository.listCredits(subscription.id),
+    ]);
     return {
       subscriptionId: subscription.id,
       planName: subscription.plan.name,
       subscriptionEndsAt: subscription.endDate.toISOString(),
-      items: buildBalanceItems(subscription.plan, usage),
+      items: buildBalanceItems(subscription.plan, usage, purchases),
     };
   }
 
@@ -123,13 +130,25 @@ export class JobPromotionsService {
       const refusal = promotionRefusal(fresh, type, await this.jobPromotionRepository.findLastRefreshAt(jobPostId, tx), now);
       if (refusal) throw refusalError(refusal);
 
+      // Lần mua cũng gắn với dòng gói đang khoá ⇒ đếm lượt lẻ ở đây cũng tuần tự.
       const usage = await this.jobPromotionRepository.countPlanUsage(subscription.id, tx);
-      const pick = nextPromotionSource(subscription.plan, type, usage);
+      const purchases = await this.jobPromotionPurchaseRepository.listCredits(subscription.id, tx);
+      const pick = nextPromotionSource(subscription.plan, type, usage, purchases);
       if (!pick) throw refusalError({ code: "PROMOTION_QUOTA_EXHAUSTED" });
 
       const endAt = promotionEndAt(pick.durationDays, now, subscription.endDate);
       const created = await this.jobPromotionRepository.create(
-        { jobPostId, companyId, companySubscriptionId: subscription.id, employerId, type, source: pick.source, startAt: now, endAt },
+        {
+          jobPostId,
+          companyId,
+          companySubscriptionId: subscription.id,
+          employerId,
+          type,
+          source: pick.source,
+          purchaseId: pick.purchaseId,
+          startAt: now,
+          endAt,
+        },
         tx,
       );
       const columns =
@@ -146,8 +165,14 @@ export class JobPromotionsService {
           summary:
             `${subscription.company.name} ${TYPE_VERB[type]} tin "${fresh.title}"` +
             (endAt ? ` đến ${formatVnDate(endAt)}` : "") +
-            " (lượt trong gói)",
-          metadata: { type, source: pick.source, promotionId: created.id, companySubscriptionId: subscription.id },
+            (pick.source === "PURCHASE" ? " (lượt mua lẻ)" : " (lượt trong gói)"),
+          metadata: {
+            type,
+            source: pick.source,
+            promotionId: created.id,
+            companySubscriptionId: subscription.id,
+            ...(pick.purchaseId ? { purchaseId: pick.purchaseId } : {}),
+          },
         },
         tx,
       );

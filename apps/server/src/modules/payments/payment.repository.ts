@@ -10,7 +10,11 @@ export class PaymentRepository {
   }
 
   create(
-    data: { companySubscriptionId: string; amount: number; status: PaymentStatus },
+    // Đúng một trong hai đích (CHECK payments_target_check, AD-30 đợt 2).
+    data: (
+      | { companySubscriptionId: string }
+      | { promotionPurchaseId: string }
+    ) & { amount: number; status: PaymentStatus },
     db: Db = this.prisma,
   ): Promise<Payment> {
     return db.payment.create({ data });

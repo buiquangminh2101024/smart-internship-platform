@@ -91,7 +91,15 @@ export interface NotificationPayloadMap {
     /** D14 — họ tên ứng viên / tên công ty của người đề xuất; null thì ghi "Một người dùng". */
     suggestedByName: string | null;
   };
-  PAYMENT_COMPLETED: { paymentId: string; companyId: string; companyName: string; planName: string; amount: number };
+  // Một trong hai: planName (mua gói) hoặc purchaseDescription (mua lẻ lượt, AD-30 đợt 2, vd. "3 lượt nổi bật").
+  PAYMENT_COMPLETED: {
+    paymentId: string;
+    companyId: string;
+    companyName: string;
+    planName?: string;
+    purchaseDescription?: string;
+    amount: number;
+  };
   // AD-16 M2 — lịch phỏng vấn. Ba loại đầu chỉ gửi ứng viên (có email).
   INTERVIEW_SCHEDULED: InterviewDetails;
   INTERVIEW_RESCHEDULED: InterviewDetails & { previousScheduledAt: Date };

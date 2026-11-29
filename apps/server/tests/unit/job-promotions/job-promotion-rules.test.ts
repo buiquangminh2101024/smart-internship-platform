@@ -52,8 +52,8 @@ test("số dư: gói bị Admin hạ hạn mức dưới số đã dùng ⇒ cò
 });
 
 test("nguồn kế tiếp: còn lượt gói ⇒ PLAN với số ngày theo gói; hết ⇒ null", () => {
-  assert.deepEqual(nextPromotionSource(PLAN, "URGENT", { URGENT: 2 }), { source: "PLAN", durationDays: 5 });
-  assert.deepEqual(nextPromotionSource(PLAN, "REFRESH", {}), { source: "PLAN", durationDays: null });
+  assert.deepEqual(nextPromotionSource(PLAN, "URGENT", { URGENT: 2 }), { source: "PLAN", durationDays: 5, purchaseId: null });
+  assert.deepEqual(nextPromotionSource(PLAN, "REFRESH", {}), { source: "PLAN", durationDays: null, purchaseId: null });
   assert.equal(nextPromotionSource(PLAN, "FEATURED", { FEATURED: 2 }), null);
   assert.equal(nextPromotionSource({ ...PLAN, featuredQuota: 0 }, "FEATURED", {}), null);
 });
@@ -160,4 +160,43 @@ test("thống kê: làm mới tính 3 ngày kể từ ngày làm mới; nổi b�
   assert.equal(ended.during.days, 2);
   assert.equal(ended.featuredImpressions, 0);
   assert.equal(ended.featuredClickRate, null);
+});
+
+// ─── Đợt 2 — lượt mua lẻ (bước 2.2) ──────────────────────────────────────────
+
+const CREDITS = [
+  { id: "p-old", type: "FEATURED" as const, quantity: 2, used: 2, durationDays: 7 },
+  { id: "p-mid", type: "FEATURED" as const, quantity: 3, used: 1, durationDays: 10 },
+  { id: "p-new", type: "FEATURED" as const, quantity: 1, used: 0, durationDays: 14 },
+  { id: "p-urgent", type: "URGENT" as const, quantity: 1, used: 0, durationDays: 7 },
+];
+
+test("nguồn kế tiếp: còn lượt gói ⇒ dùng gói trước, bỏ qua lượt lẻ", () => {
+  assert.deepEqual(nextPromotionSource(PLAN, "FEATURED", { FEATURED: 1 }, CREDITS), {
+    source: "PLAN",
+    durationDays: 7,
+    purchaseId: null,
+  });
+});
+
+test("nguồn kế tiếp: hết lượt gói ⇒ lần mua cũ nhất còn dư, số ngày theo lần mua", () => {
+  assert.deepEqual(nextPromotionSource(PLAN, "FEATURED", { FEATURED: 2 }, CREDITS), {
+    source: "PURCHASE",
+    durationDays: 10,
+    purchaseId: "p-mid",
+  });
+  // Lượt lẻ loại khác không được dùng.
+  assert.equal(nextPromotionSource(PLAN, "REFRESH", { REFRESH: 10 }, CREDITS), null);
+});
+
+test("số dư: cộng lượt lẻ vào remaining; không có gói ⇒ bỏ qua lượt lẻ", () => {
+  const [featured, urgent] = buildBalanceItems(PLAN, { FEATURED: 2 }, CREDITS);
+  assert.deepEqual(
+    [featured!.planTotal, featured!.planUsed, featured!.purchased, featured!.purchasedUsed, featured!.remaining],
+    [2, 2, 6, 3, 3],
+  );
+  assert.equal(featured!.nextDurationDays, 10);
+  assert.deepEqual([urgent!.purchased, urgent!.remaining], [1, 4]);
+  const [none] = buildBalanceItems(null, {}, CREDITS);
+  assert.deepEqual([none!.purchased, none!.remaining], [0, 0]);
 });

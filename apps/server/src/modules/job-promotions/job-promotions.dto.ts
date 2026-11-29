@@ -26,4 +26,20 @@ export const adminPromotionStatsQuerySchema = z.object({
     .transform((value) => Number(value) as 7 | 30 | 90),
 });
 
+// ─── Đợt 2 — mua lẻ (bước 2.2) ──────────────────────────────────────────────
+
+export const promotionCheckoutSchema = z.object({
+  type: promotionTypeEnum,
+  quantity: z
+    .number({ message: "Số lượt phải là số" })
+    .int("Số lượt phải là số nguyên")
+    .min(1, "Mua ít nhất 1 lượt")
+    .max(20, "Mua tối đa 20 lượt mỗi lần"),
+  provider: z.enum(["VNPAY", "MOMO", "SEPAY"]),
+});
+
+export const purchaseHistoryQuerySchema = z.object({
+  cursor: z.string().optional(),
+});
+
 export type AdminPromotionStatsQuery = z.infer<typeof adminPromotionStatsQuerySchema>;

@@ -49,7 +49,9 @@ function setup(options: {
   usage?: Partial<Record<JobPromotionType, number>>;
   lastRefreshAt?: Date | null;
   scoredBand?: "SUGGEST_APPROVE" | "SUGGEST_REJECT" | null;
+  purchases?: Array<{ id: string; type: JobPromotionType; quantity: number; used: number; durationDays: number | null }>;
 } = {}) {
+  const purchases = (options.purchases ?? []).map((item) => ({ ...item }));
   let post = options.post === undefined ? makePost() : options.post;
   const usage = { ...(options.usage ?? {}) };
   const endDate = new Date(Date.now() + (options.subscriptionEndsInDays ?? 30) * DAY);
@@ -77,7 +79,12 @@ function setup(options: {
       assert.equal(tx, TX);
       calls.created.push(data);
       const type = data.type as JobPromotionType;
-      usage[type] = (usage[type] ?? 0) + 1;
+      if (data.source === "PURCHASE") {
+        const credit = purchases.find((item) => item.id === data.purchaseId);
+        if (credit) credit.used++;
+      } else {
+        usage[type] = (usage[type] ?? 0) + 1;
+      }
       return { ...data, id: "promo-1", createdAt: data.startAt, employer: { user: { email: "hr@mayxanh.vn" } } } as unknown as JobPromotionWithEmployer;
     },
     updateJobPostColumns: async (_id: string, data: PromotionColumnsUpdate) => {
@@ -92,6 +99,7 @@ function setup(options: {
   const service = new JobPromotionsService({
     prisma: { $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(TX) } as never,
     jobPromotionRepository: jobPromotionRepository as never,
+    jobPromotionPurchaseRepository: { listCredits: async () => purchases.map((item) => ({ ...item })) } as never,
     companySubscriptionRepository: {
       findActiveByCompany: async () => (hasSubscription ? { id: "sub-1", endDate, plan: PLAN } : null),
     } as never,
@@ -237,4 +245,44 @@ test("lịch sử: tin chưa dùng lượt ⇒ danh sách rỗng kèm trạng th
   assert.equal(result.featuredUntil, until.toISOString());
   assert.equal(result.urgentUntil, null);
   assert.equal(result.refreshAvailableAt, null);
+});
+
+// ─── Đợt 2 — lượt mua lẻ (bước 2.2) ──────────────────────────────────────────
+
+test("hết lượt gói ⇒ dùng lượt lẻ cũ nhất: source PURCHASE, purchaseId, số ngày theo lần mua, audit ghi lượt mua lẻ", async () => {
+  const { service, calls } = setup({
+    usage: { URGENT: 3 },
+    purchases: [
+      { id: "p-1", type: "URGENT", quantity: 1, used: 1, durationDays: 7 },
+      { id: "p-2", type: "URGENT", quantity: 2, used: 0, durationDays: 10 },
+    ],
+  });
+  const result = await service.apply("u-1", "job-1", "URGENT");
+  const created = calls.created[0]!;
+  assert.equal(created.source, "PURCHASE");
+  assert.equal(created.purchaseId, "p-2");
+  assert.equal(
+    Math.round(((created.endAt as Date).getTime() - (created.startAt as Date).getTime()) / DAY),
+    10,
+  );
+  assert.match(String(calls.audits[0]!.entry.summary), /lượt mua lẻ/);
+  assert.equal((calls.audits[0]!.entry.metadata as Record<string, unknown>).purchaseId, "p-2");
+  const urgent = result.balance.items.find((item) => item.type === "URGENT")!;
+  assert.deepEqual([urgent.purchased, urgent.purchasedUsed, urgent.remaining], [3, 2, 1]);
+});
+
+test("còn lượt gói ⇒ không đụng lượt lẻ (purchaseId null)", async () => {
+  const { service, calls } = setup({ purchases: [{ id: "p-1", type: "FEATURED", quantity: 1, used: 0, durationDays: 7 }] });
+  await service.apply("u-1", "job-1", "FEATURED");
+  assert.equal(calls.created[0]!.source, "PLAN");
+  assert.equal(calls.created[0]!.purchaseId, null);
+});
+
+test("hết cả lượt gói và lượt lẻ ⇒ 409 PROMOTION_QUOTA_EXHAUSTED", async () => {
+  const { service, calls } = setup({
+    usage: { URGENT: 3 },
+    purchases: [{ id: "p-1", type: "URGENT", quantity: 1, used: 1, durationDays: 7 }],
+  });
+  await rejectsWith(service.apply("u-1", "job-1", "URGENT"), 409, "PROMOTION_QUOTA_EXHAUSTED");
+  assert.equal(calls.created.length, 0);
 });

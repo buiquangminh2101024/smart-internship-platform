@@ -102,6 +102,8 @@ export class JobPromotionRepository {
       employerId: string;
       type: JobPromotionType;
       source: JobPromotionSource;
+      /** Đợt 2 — chỉ khi source = PURCHASE. */
+      purchaseId: string | null;
       startAt: Date;
       endAt: Date | null;
     },
