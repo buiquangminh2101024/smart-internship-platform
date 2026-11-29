@@ -91,7 +91,7 @@ Qua `localhost:8080`, tài khoản demo Mây Xanh:
 
 ## Đợt 2 — mua lẻ và trang Admin (hạn chót 15/12/2026)
 
-> **Trạng thái: đã code F1, F4b, F6b (2026-11-29, nhánh `job-promotions-dot2`); F7 đợt 2 đã kiểm, còn mục 4.** Typecheck web / server sạch, 910/910 test server.
+> **Trạng thái: đã code F1, F4b, F6b (2026-11-29, đã gộp vào `quang_minh`); F7 đợt 2 đã kiểm đủ.** Typecheck web / server sạch, 911/911 test server.
 >
 > - Hook: `usePromotionProducts`, `usePromotionCheckout`, `usePromotionPurchases`, `useAdminPromotionStats`, `useUpdatePromotionProduct`, `useAdminSubscriptionPlans`, `useUpdateSubscriptionPlan` (`hooks/useJobPromotions.ts`).
 > - `lib/payment-checkout.ts`: chuyển sang cổng (form SePay / link VNPay, Momo) dùng chung cho gói và mua lẻ. Lần mua lẻ đang chờ lưu loại và số lượt trong `sessionStorage` theo `orderCode`, để trang return ghi "Đã cộng N lượt …". API trạng thái chỉ trả `kind`, không trả số lượt.
@@ -128,7 +128,12 @@ Qua `localhost:8080`, tài khoản demo Mây Xanh:
 >   - Mua 5 lượt nổi bật, 250.000đ ⇒ "Đã thanh toán". Số dư nổi bật còn 10 (gói 0/5, mua lẻ 0/5).
 >   - Mua 5 lượt tuyển gấp, 100.000đ, rồi huỷ trên trang SePay ⇒ "Đã huỷ", không cộng lượt.
 >   - Sau đó mua gói Doanh nghiệp ⇒ gói mới có lượt 5 / 5 / 20. Khối số dư không còn cột mua lẻ: 5 lượt nổi bật mua lẻ chưa dùng mất cùng gói cũ, đúng Q4.
-> - Chưa kiểm mục 4: Mây Xanh chưa có tài khoản thành viên không phải quản trị viên.
+> - Mục 4 (kiểm 29/11 qua 8080, thành viên `ntd-may-xanh-tech-2@large-demo.local` của Mây Xanh, không phải quản trị viên):
+>   - Khối mua lượt hiện "Chỉ quản trị viên công ty mua được lượt…", 3 thẻ loại bị khoá, không có ô số lượng và nút thanh toán. Lịch sử mua lượt vẫn xem được.
+>   - Gọi thẳng `POST /employer/promotion-purchases` ⇒ 403 "Chỉ quản trị viên công ty được mua thêm lượt."
+>   - Thẻ Tăng hiển thị khi hết lượt: theo code, thành viên thấy "Xem các gói" (nút "Mua thêm lượt" chỉ hiện khi `isCompanyAdmin`). Không kiểm trên giao diện vì phải dùng hết lượt thật.
+>   - Sửa sau khi kiểm: thẻ "Nổi bật" bị chọn sẵn dù đang khoá ⇒ chỉ chọn sẵn loại đầu tiên khi mua được.
+>   - Ngoài phạm vi AD-30: thẻ gói vẫn hiện nút "Thanh toán" cho thành viên (server đã chặn ở `SubscriptionsService`, có từ Phase 5).
 > - Ghi nhận sau khi kiểm (đã đối chiếu DB): bảng lịch sử mua lượt vẫn ghi lần mua thuộc gói cũ là "Đã thanh toán" và "Hết hạn 27/02/2027".
 >   - Cột "Hết hạn" lấy `endDate` của gói gắn với lần mua. Gói cũ (mua 29/11 lúc 14:31) đã `CANCELLED` nhưng giữ nguyên `endDate`.
 >   - Lần kiểm này ngày trùng với gói mới (mua 29/11 lúc 22:19), vì cả hai cùng là gói 90 ngày mua trong một ngày.

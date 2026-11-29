@@ -153,12 +153,13 @@ export function PromotionPurchaseSection() {
   const products = productsQuery.data ?? [];
   const balance = balanceQuery.data;
   const hasSubscription = !!balance && balance.subscriptionId !== null;
-  const selectedType = type ?? products.find((product) => product.isActive)?.type ?? null;
+  const canBuy = isCompanyAdmin && hasSubscription;
+  // Chỉ chọn sẵn loại đầu tiên khi mua được — thẻ khoá mà vẫn chọn sẵn trông như đang chọn được.
+  const selectedType = type ?? (canBuy ? products.find((product) => product.isActive)?.type : undefined) ?? null;
   const product = products.find((item) => item.type === selectedType) ?? null;
   const quantity = Number(quantityText);
   const quantityValid = Number.isInteger(quantity) && quantity >= MIN_QUANTITY && quantity <= MAX_QUANTITY;
   const total = product && quantityValid ? product.unitPrice * quantity : null;
-  const canBuy = isCompanyAdmin && hasSubscription;
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
