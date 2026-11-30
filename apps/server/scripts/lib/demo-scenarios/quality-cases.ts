@@ -66,6 +66,10 @@ const caseSchema = z.strictObject({
   expectedBand: z.enum(BANDS),
   expectedCodes: z.array(z.enum(ISSUE_CODES)),
   why: z.string(),
+  /** "holdout" = đợt kiểm tra riêng (PLAN.md A7): nhãn chốt trước khi chạy bộ chấm v2, không dùng để chỉnh luật. */
+  split: z.enum(["tuning", "holdout"]).default("tuning"),
+  /** Nhãn đã đổi theo chính sách của chủ dự án (không phải đổi cho khớp bộ chấm); báo cáo ghi rõ. */
+  relabeled: z.strictObject({ from: z.enum(BANDS), on: z.string(), reason: z.string() }).optional(),
 });
 const fileSchema = z.strictObject({
   about: z.string(),

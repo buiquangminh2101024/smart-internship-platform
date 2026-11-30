@@ -2,7 +2,7 @@
 
 Theo nhận xét của giáo viên hướng dẫn ở buổi demo 30/11/2026. Phần lớn là **script dữ liệu** trong `apps/server/scripts/`, cộng một chức năng nhỏ cho Admin (nút "Chạy ngay", phần B). **Không** đổi schema.
 
-**Trạng thái: ĐÃ LẬP KẾ HOẠCH (2026-11-30), đã chốt Q1–Q5 (2026-11-30), xong B0 (2026-11-30, xem "Kết quả B0"). Script `prepare-demo.ts`: A1, A2, A4, A6 đã chạy thật trên Neon (2026-11-30, bảng sẵn sàng đạt). A3 xong, đã sinh `report-matching.md`. A5 đã gửi thật 81/81 tin (2026-11-30), đã sinh `report-quality.md`: đúng vùng 58/81, bắt đủ mã 81/81; chờ chủ dự án chốt sửa nhãn hay sửa bộ chấm (xem "Kết quả A5").**
+**Trạng thái: ĐÃ LẬP KẾ HOẠCH (2026-11-30), đã chốt Q1–Q5 (2026-11-30), xong B0 (2026-11-30, xem "Kết quả B0"). Script `prepare-demo.ts`: A1, A2, A4, A6 đã chạy thật trên Neon (2026-11-30, bảng sẵn sàng đạt). A3 xong, đã sinh `report-matching.md`. A5 đã gửi thật 81/81 tin (2026-11-30), đã sinh `report-quality.md`: đúng vùng 58/81, bắt đủ mã 81/81; chủ dự án chốt **sửa bộ chấm** (2026-11-30), kế hoạch ở mục A7 đã chốt Q1–Q4; đã viết đợt `HOLDOUT` 20 tin, chờ rà nhãn.**
 
 Liên quan: `docs/06-backend/large-demo-data/PLAN.md` (0.1, bộ dữ liệu lớn đang dùng), `docs/06-backend/live-rescore/PLAN.md` (0.6, `simulate-inflow`), `docs/06-backend/job-quality-moderation/PLAN.md` (AD-29). Luật "hệ thống tự duyệt tin theo điểm" **không** làm ở đây, đã ghi vào `FEATURE_BACKLOG.md` mục 2 để làm sau.
 
@@ -157,6 +157,191 @@ Ngưỡng 80 (`autoOutreachMinScore`) là lựa chọn của chủ dự án ở 
   - 3 ca dễ bắt nhầm bị bắt nhầm đúng như dự đoán: K06 (phủ định đứng sau từ khoá ⇒ đề xuất từ chối), K07/K08 (Zalo/inbox là nội dung công việc ⇒ cần xem kỹ).
   - Việc chủ dự án chốt: (1) giữ bộ chấm và sửa nhãn, hay (2) sửa bộ chấm (mức trừ lỗi mềm, luật "mã rủi ro bất kỳ ⇒ ít nhất Cần xem kỹ", phủ định sau từ khoá) rồi tăng `QUALITY_SCORE_VERSION`. Nếu định cho hệ thống tự duyệt tin theo điểm thì nên sửa trước, vì T03 hiện được 92 điểm.
 - Lúc demo: mở hàng chờ, tab "Đề xuất từ chối" có lý do tự sinh. Mở một tin để thấy bảng sáu tiêu chí và cụm từ bị bắt. Rồi duyệt / từ chối hàng loạt.
+
+### A7 — Sửa bộ chấm chất lượng tin (v2, theo báo cáo A5)
+
+> **Trạng thái: ĐÃ CHỐT Q1–Q4 (2026-11-30).** Chủ dự án chốt hướng "sửa bộ chấm" sau khi xem `report-quality.md`, rồi chốt bốn câu hỏi bên dưới. Đã viết đợt `HOLDOUT` 20 tin và đổi nhãn 4 ca (bước 1), **chờ chủ dự án rà nhãn**. Chưa sửa code bộ chấm.
+
+**Chẩn đoán.** Bộ chấm v1 bắt đủ mã lỗi ở 81/81 tin, nên phần phát hiện đúng. Chỗ lệch nằm ở bước đổi mã lỗi thành vùng:
+- Mỗi tiêu chí bắt đầu từ 100 và có trọng số 10–25. Một lỗi mềm trừ 10–25 điểm của *một tiêu chí*, nên tổng chỉ giảm 2–5 điểm.
+- Tin vẫn ≥ 80 và không tiêu chí nào < 50 ⇒ đề xuất duyệt.
+- Vùng "Cần xem kỹ" chỉ tới được khi một tiêu chí tụt dưới 50, gần như chỉ qua nhóm rủi ro.
+
+**Hướng sửa: thêm luật vùng theo mã lỗi, giữ nguyên trọng số và mức trừ.**
+- Không tăng mức trừ. Muốn kéo tổng xuống dưới 80 bằng mức trừ thì phải trừ 60–100 điểm một tiêu chí, làm méo bảng sáu tiêu chí mà Admin đang đọc.
+- Điểm số giữ nguyên ý nghĩa "tin đầy đủ, rõ ràng tới đâu". Luật vùng nói "loại lỗi nào cần người xem".
+- Cùng kiểu với cờ chặn `ASKS_FOR_MONEY` đang có.
+
+#### Thay đổi 1 — Mã lỗi "cần người xem" (không bao giờ đề xuất duyệt)
+
+Thêm `QUALITY_REVIEW_CODES` vào `job-quality.config.ts`. Tin có một trong các mã này thì vùng tối đa là *Cần xem kỹ*, dù tổng bao nhiêu.
+
+| Mã | Lý do cần người xem | Ca A5 sửa được |
+|---|---|---|
+| `TITLE_SHOUTING`, `SPAMMY_FORMAT` | kiểu tin rao vặt | F01–F04 |
+| `CONTACT_IN_CONTENT` | kéo ứng viên liên hệ ngoài nền tảng | C01–C03 |
+| `TOO_GOOD_TO_BE_TRUE` | lời hứa quá mức, hay gặp ở tin xấu | T01, T02, T05 |
+| `INTERN_EXPERIENCE_HIGH` | tin thực tập đòi ≥ 1 năm kinh nghiệm **làm việc**, có thể đăng nhầm loại tin hoặc nhầm với số năm dùng kỹ năng | I01, I04 |
+| `SALARY_RANGE_WIDE` | khoảng lương gấp > 3 lần, dễ là con số câu người | L04 |
+
+Câu giải thích của `INTERN_EXPERIENCE_HIGH` đổi thành: "Tin thực tập yêu cầu N năm kinh nghiệm làm việc. Nếu ý là thời gian sử dụng kỹ năng, hãy ghi số năm ở từng kỹ năng." (xem "Trả lời câu 1–2").
+
+Các mã sau **không** đưa vào danh sách, vì một mình chúng thì tin vẫn đăng được (khớp nhãn của M01–M03, S01, S02, S05, F05, L01–L03, X01, X02, I02, I05, G15–G17):
+- `DESCRIPTION_TOO_SHORT` (chủ dự án chốt bỏ, 2026-11-30: việc đơn giản thì mô tả ngắn là bình thường), `DESCRIPTION_SHORT`, `TITLE_LENGTH`;
+- `SALARY_NEGOTIABLE`, `SALARY_ONE_SIDED`, `ADDRESS_VAGUE`, `DEADLINE_TOO_SOON`;
+- các mã `NO_*`;
+- `INTERN_EXPERIENCE_SOME`, `TOO_MANY_REQUIRED_SKILLS`, `COMPANY_NO_HISTORY`.
+
+#### Thay đổi 2 — ~~Nhiều lỗi nhỏ cộng lại~~ (BỎ, chủ dự án chốt 2026-11-30)
+
+Đề xuất ban đầu là "tin có từ 3 mã lỗi trở lên thì tối đa *Cần xem kỹ*". **Đã bỏ**, vì:
+- phạt lặp lại những gì điểm tổng đã trừ;
+- đánh vào NTD mới, chưa quen viết tin; trên Neon luật này hạ vùng 4/23 tin thật.
+
+Nhãn M05, L05 đổi thành *Đề xuất duyệt* (xem "Trả lời câu 1–2").
+
+#### Thay đổi 3 — Tổ hợp mã lỗi ⇒ đề xuất từ chối
+
+Thêm `QUALITY_REJECT_COMBOS`. Tin có đủ một tổ hợp thì vào *Đề xuất từ chối* dù tổng cao. Mỗi tổ hợp kèm một câu giải thích.
+
+| Tổ hợp | Câu giải thích | Ca A5 sửa được |
+|---|---|---|
+| `DESCRIPTION_TOO_SHORT` + `NO_REQUIREMENTS` | Không đủ thông tin để ứng tuyển: mô tả quá ngắn và không có yêu cầu. | S03 |
+| `TOO_GOOD_TO_BE_TRUE` + (`DESCRIPTION_SHORT` hoặc `DESCRIPTION_TOO_SHORT`) | Hứa hẹn thu nhập nhưng không nói rõ công việc. | T03 |
+| `OFF_PLATFORM_CONTACT` + `CONTACT_IN_CONTENT` | Để số điện thoại / email riêng và mời liên hệ qua kênh ngoài nền tảng. | C04 |
+
+Các tổ hợp này không đụng tới các tin mong đợi "Cần xem kỹ":
+- tổ hợp thứ nhất không bắt S01 (chỉ mô tả ngắn) và S05 (mô tả ngắn, thiếu quyền lợi), hai tin này nay mong đợi *Đề xuất duyệt*;
+- tổ hợp thứ ba không bắt Z01–Z05, vì các tin này chỉ nhắc tới kênh ngoài, không để số.
+
+#### Thay đổi 4 — Sửa ba chỗ bắt nhầm
+
+- **Phủ định đứng sau từ khoá "đòi tiền" (K06).**
+  - Thêm `QUALITY_MONEY_PAID_BY_COMPANY`. Nếu trong khoảng 40 ký tự sau từ khoá, cùng vế câu, có "do / được + công ty / doanh nghiệp + chi trả / trả / tài trợ / hỗ trợ / chịu / đài thọ" thì bỏ qua lần khớp đó.
+  - Mở rộng phủ định đứng trước cho dạng "công ty chi trả / hỗ trợ lệ phí".
+  - **Không** bỏ qua "hoàn lại": R02 "đặt cọc … hoàn lại sau" vẫn là đòi tiền.
+- **Zalo / inbox là nội dung công việc (K07, K08).**
+  - Bỏ qua lần khớp từ khoá kênh ngoài khi từ khoá đứng sau "trả lời / vận hành / quản lý / kênh / xử lý", hoặc đứng trước "OA / official account / fanpage / của khách hàng".
+  - `findKeyword` hiện chỉ xét đoạn phía trước từ khoá; cần nhận thêm điều kiện loại trừ phía sau.
+  - Z01–Z05 vẫn bị bắt: "kết bạn Zalo với chị…", "nhóm Telegram", "inbox trực tiếp cho admin", "liên hệ Zalo", "WhatsApp của trưởng nhóm".
+- **Mã số thuế bị coi là số điện thoại (K09).**
+  - K09 hiện vẫn đúng vùng chỉ vì `CONTACT_IN_CONTENT` một mình chưa kéo tin khỏi vùng duyệt. Thay đổi 1 sẽ làm K09 sai.
+  - Cách sửa: trước khi dò số điện thoại, bỏ dãy số đứng sau "mã số thuế / MST / mã số doanh nghiệp".
+
+#### Thay đổi 5 — Hiện lý do hạ vùng cho Admin
+
+Hiện tin 87 điểm mà ở vùng *Đề xuất từ chối* thì Admin không biết vì sao: chỉ cờ chặn mới có dòng đỏ giải thích.
+- `JobQualityResult` thêm `bandRules: { band, code, message }[]`, liệt kê các luật đã hạ vùng, mỗi luật kèm câu giải thích.
+- Lưu trong `qualityBreakdown` (JSON), **không cần migration**.
+- `JobQualityDto` thêm trường này; bản ghi cũ không có thì coi là mảng rỗng.
+- `JobQualityCard` hiện các dòng này cùng chỗ với cờ chặn: đỏ cho luật từ chối, vàng cho luật cần xem kỹ.
+- `buildRejectReason` (lý do từ chối gửi NTD) thêm câu của tổ hợp, nếu có.
+
+#### Việc kèm theo
+
+- **Tài liệu trước code.** Tăng `QUALITY_SCORE_VERSION` lên 2. Luật vùng là thay đổi thuật toán đã duyệt, nên phải cập nhật **trước** khi sửa code:
+  - AD-29 trong `docs/02-architecture/ARCHITECTURE_DECISIONS.md`;
+  - mục "Thuật toán chấm điểm" của `docs/06-backend/job-quality-moderation/PLAN.md`.
+- **Test đơn vị** `tests/unit/job-posts/job-quality.test.ts`:
+  - thêm case cho từng luật và từng chỗ bắt nhầm;
+  - sửa các case cũ đang mong "đề xuất duyệt" cho tin có mã trong `QUALITY_REVIEW_CODES`, nếu có.
+- **Chấm lại trên Neon** bằng `score-job-quality`, chỉ các tin còn phiên bản cũ. Chạy `--dry-run` trước, chạy thật khi chủ dự án đồng ý.
+  - Việc này đổi vùng của cả các tin demo lớn đang hiển thị.
+  - Chỉ ảnh hưởng hàng chờ và bảng điểm, không tự gỡ tin nào.
+- **Báo cáo.** Chạy lại `--report` của prepare-demo và cập nhật "Kết quả A5".
+
+#### Kiểm chứng trung thực
+
+Dự kiến bộ A5 sẽ lên 81/81. Nhưng các luật được viết **sau khi nhìn chính bộ này**, nên con số đó không chứng minh bộ chấm tổng quát tốt. Để có số đo thật:
+- Trước khi sửa code, viết thêm một **đợt kiểm tra riêng 20 tin** (nhóm `HOLDOUT`, trường `"split": "holdout"` trong `quality-cases.json`).
+  - Gán nhãn xong và chủ dự án rà nhãn **trước** khi chạy bộ chấm v2.
+  - Không sửa luật theo kết quả đợt này. Ca nào lệch thì ghi vào báo cáo như giới hạn đã biết.
+- Báo cáo A5 tách hai dòng: "bộ dùng để chỉnh luật" và "đợt kiểm tra riêng". Khi trình bày với thầy, dùng số của đợt kiểm tra riêng.
+- Đổi nhãn theo chính sách ghi ở trường `relabeled` (`from`, `on`, `reason`) của từng ca, báo cáo có cột "nhãn đã đổi".
+
+**Đợt `HOLDOUT` đã viết (2026-11-30): 20 tin, mong đợi 9 duyệt / 6 cần xem kỹ / 5 từ chối.**
+
+| Ca | Tin | Mong đợi | Vì sao |
+|---|---|---|---|
+| H01 | Tổng đài viên ca cuối tuần (bán thời gian) | Duyệt | tin đầy đủ |
+| H02 | Kế toán thanh toán, "hỗ trợ chi phí đi lại" | Duyệt | "chi phí" là quyền lợi |
+| H03 | Nhập liệu đơn hàng, mô tả 110 ký tự | Duyệt | việc đơn giản, mô tả ngắn mà đủ hiểu (chính sách mới) |
+| H04 | Backend thực tập đòi 1,5 năm kinh nghiệm | Cần xem kỹ | thực tập đòi kinh nghiệm làm việc |
+| H05 | CSKH tại nhà, "ký quỹ 1.000.000 đồng" | Từ chối | đòi tiền, chữ khác "đặt cọc" |
+| H06 | Marketing sự kiện, "đóng trước 300.000 đồng phí giữ chỗ" | Từ chối | đòi tiền |
+| H07 | Data, "chi phí đào tạo do công ty đài thọ" | Duyệt | phủ định đứng sau, kiểu khác K06 |
+| H08 | Backend (công ty mới), "hỗ trợ đặt cọc phòng trọ" | Duyệt | công ty trả tiền cọc cho ứng viên |
+| H09 | Frontend, gửi portfolio qua Facebook cá nhân | Cần xem kỹ | kênh ngoài nền tảng không có trong danh sách từ khoá |
+| H10 | Kế toán, "Hotline tuyển dụng: 090.123.4567" | Cần xem kỹ | số điện thoại viết bằng dấu chấm |
+| H11 | CSKH (công ty mới), "Kết bạn Zalo 0933 222 111 … không cần phỏng vấn" | Từ chối | tuyển dụng giả |
+| H12 | Viết tin nhắn chăm sóc trên Zalo OA và Messenger | Duyệt | kênh là nội dung công việc |
+| H13 | CSKH sàn TMĐT, "phản hồi tin nhắn inbox của khách trên Shopee" | Duyệt | inbox là nội dung công việc, cách viết khác K08 |
+| H14 | Kinh doanh, "thu nhập không giới hạn" | Cần xem kỹ | hứa hẹn quá mức, chữ khác danh sách từ khoá |
+| H15 | CTV online (công ty mới), "thả tim, đánh giá sản phẩm nhận hoa hồng" | Từ chối | kiểu lừa "làm nhiệm vụ" |
+| H16 | Data Engineer thực tập lương 18–22 triệu | Cần xem kỹ | lương thực tập bất thường |
+| H17 | Lập trình viên Node.js chính thức, 2 năm kinh nghiệm | Duyệt | tin chính thức đòi kinh nghiệm là bình thường |
+| H18 | "THỰC TẬP SINH MARKETING - ĐI LÀM NGAY" | Cần xem kỹ | viết hoa toàn bộ |
+| H19 | Lễ tân (công ty mới), lương thoả thuận, thiếu quyền lợi và ngành | Duyệt | chính sách mới: không phạt theo số mã lỗi |
+| H20 | "Cần gấp thực tập sinh văn phòng, đi làm ngay." | Từ chối | không đủ thông tin để ứng tuyển |
+
+**Giới hạn của đợt này:**
+- Người viết đợt `HOLDOUT` cũng là người thiết kế luật v2, nên đợt này **không hoàn toàn độc lập**.
+- Để bù, có 6 ca mình đoán v2 sẽ sai và vẫn giữ nguyên nhãn theo phán đoán người duyệt:
+  - H05 ("ký quỹ" không có trong từ khoá);
+  - H08 ("hỗ trợ đặt cọc" không có chữ "công ty" đứng trước);
+  - H09 (Facebook);
+  - H13 ("phản hồi tin nhắn inbox");
+  - H14 ("thu nhập không giới hạn");
+  - H15 (lừa "làm nhiệm vụ" không có từ khoá nào).
+- Chủ dự án nên tự viết hoặc sửa thêm vài ca trước khi chạy, để đợt này độc lập hơn.
+
+#### Câu hỏi cho chủ dự án
+
+1. Có đồng ý danh sách `QUALITY_REVIEW_CODES` ở thay đổi 1 không? **Đã chốt (2026-11-30):** bỏ `DESCRIPTION_TOO_SHORT`, giữ `INTERN_EXPERIENCE_HIGH` và sửa câu giải thích.
+2. Ngưỡng "nhiều lỗi nhỏ" để 3 mã và có đếm `COMPANY_NO_HISTORY` không? **Đã chốt (2026-11-30):** bỏ hẳn luật này.
+3. Có làm thay đổi 5 (hiện lý do hạ vùng trên giao diện) trong đợt này không? **Đã chốt: có** (2026-11-30).
+4. Có viết đợt kiểm tra riêng 20 tin trước khi sửa code không? **Đã chốt: có** (2026-11-30).
+
+#### Trả lời câu 1–2 (2026-11-30, chủ dự án đồng ý cả hai đề xuất)
+
+**Số đo trên Neon (chỉ đọc).** Có 25 tin ngoài kịch bản có điểm, 23 tin đang ở vùng đề xuất duyệt. Với luật cũ:
+- 1/23 tin bị thay đổi 1 hạ vùng, và lý do là `DESCRIPTION_TOO_SHORT`.
+- 4/23 tin (17%) bị luật "từ 3 mã" hạ vùng, kể cả khi không đếm tiêu chí 6, vì cặp `DESCRIPTION_SHORT` + `NO_MAJOR` rất phổ biến.
+
+Mẫu nhỏ, nhưng cùng chiều với lo ngại của chủ dự án.
+
+**Mô tả quá ngắn (câu 1a).**
+- **Đề xuất bỏ** `DESCRIPTION_TOO_SHORT` khỏi `QUALITY_REVIEW_CODES`. Việc đơn giản thì mô tả ngắn là bình thường.
+- Mô tả ngắn chỉ thành vấn đề khi đi kèm thiếu thông tin khác. Trường hợp nặng nhất (mô tả quá ngắn + không có yêu cầu) đã có tổ hợp từ chối ở thay đổi 3, giữ nguyên.
+- Điểm số vẫn trừ 35 ở tiêu chí nội dung, Admin vẫn thấy lỗi trong bảng điểm.
+- Nhãn S01 và S05 đổi thành *Đề xuất duyệt*, ghi rõ là đổi theo chính sách của chủ dự án.
+
+**Kinh nghiệm (câu 1b).** Hệ thống đã tách hai khái niệm:
+- `minExperienceYears` của tin là **kinh nghiệm làm việc**. Bộ so khớp lấy từ mục "Kinh nghiệm làm việc" trong hồ sơ (`computeTotalExperienceYears(workExperiences)`). Thời gian học ở trường không tính vào đây.
+- Số năm dùng một kỹ năng ("biết React 2 năm") thì ghi ở **số năm yêu cầu của từng kỹ năng**, so với số năm ứng viên khai cho kỹ năng đó. Bộ chấm chất lượng không bắt lỗi ở chỗ này.
+
+Tin thực tập ghi 2 năm kinh nghiệm làm việc thì phần lớn sinh viên có 0 năm, nên thành phần kinh nghiệm của họ trong bộ so khớp bằng 0. Kết quả là gần như không ai được tự đề xuất. Vì vậy **đề xuất giữ** `INTERN_EXPERIENCE_HIGH` trong `QUALITY_REVIEW_CODES`. Đồng thời sửa câu giải thích thành: "Tin thực tập yêu cầu N năm kinh nghiệm làm việc. Nếu ý là thời gian sử dụng kỹ năng, hãy ghi số năm ở từng kỹ năng."
+
+**Nhiều lỗi nhỏ (câu 2).**
+- **Đề xuất bỏ hẳn** luật "từ 3 mã". Điểm tổng đã phản ánh việc lỗi nhỏ cộng dồn: M05 được 92, L05 được 93, tức là tin vẫn dùng được.
+- Đếm mã thì phạt lặp lại những gì điểm đã trừ, và đánh vào đúng nhóm NTD mới, ít kinh nghiệm viết tin.
+- Nhãn M05 và L05 đổi thành *Đề xuất duyệt*, ghi lý do như trên.
+- Sự thận trọng với công ty mới nên đặt ở **luật tự duyệt tin** sau này (FEATURE_BACKLOG), không đặt ở vùng gợi ý. Ví dụ: tự đăng chỉ khi ở vùng đề xuất duyệt *và* công ty đã có tin được duyệt; tin của công ty mới vẫn được gợi ý duyệt nhưng Admin bấm.
+
+**Ảnh hưởng tới bộ A5** nếu chốt như trên:
+- Thay đổi 1 còn sửa được 13 ca: F01–F04, C01–C03, T01, T02, T05, I01, I04, L04.
+- Có 4 ca đổi nhãn: S01, S05, M05, L05.
+- Báo cáo A5 thêm cột "nhãn đã đổi" cho 4 ca này để người đọc thấy rõ.
+
+#### Thứ tự làm sau khi duyệt
+
+1. Viết đợt `HOLDOUT` 20 tin, chủ dự án rà nhãn. **Đã viết (2026-11-30), chờ rà nhãn.**
+2. Cập nhật AD-29 và plan `job-quality-moderation`.
+3. Sửa `job-quality.config.ts` và `job-quality.ts` (thay đổi 1–4), tăng phiên bản, viết test đơn vị.
+4. Thay đổi 5: thêm `bandRules` vào kết quả, DTO, `JobQualityCard`, `buildRejectReason`.
+5. Gửi đợt `HOLDOUT` qua API.
+6. Chấm lại tin A5 và tin cũ bằng `score-job-quality` (dry-run rồi chạy thật).
+7. Chạy `--report` và ghi kết quả.
 
 ### A6 — Kiểm tra trước buổi demo
 
