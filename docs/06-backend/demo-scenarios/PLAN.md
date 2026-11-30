@@ -2,7 +2,7 @@
 
 Theo nhận xét của giáo viên hướng dẫn ở buổi demo 30/11/2026. Phần lớn là **script dữ liệu** trong `apps/server/scripts/`, cộng một chức năng nhỏ cho Admin (nút "Chạy ngay", phần B). **Không** đổi schema.
 
-**Trạng thái: ĐÃ LẬP KẾ HOẠCH (2026-11-30), đã chốt Q1–Q5 (2026-11-30), chờ chủ dự án duyệt plan để code.**
+**Trạng thái: ĐÃ LẬP KẾ HOẠCH (2026-11-30), đã chốt Q1–Q5 (2026-11-30), xong B0 (2026-11-30, xem "Kết quả B0"). Script `prepare-demo.ts`: A1, A2, A4, A6 đã chạy thật trên Neon (2026-11-30, bảng sẵn sàng đạt). A3 xong, đã sinh `report-matching.md`. A5 đã gửi thật 81/81 tin (2026-11-30), đã sinh `report-quality.md`: đúng vùng 58/81, bắt đủ mã 81/81; chờ chủ dự án chốt sửa nhãn hay sửa bộ chấm (xem "Kết quả A5").**
 
 Liên quan: `docs/06-backend/large-demo-data/PLAN.md` (0.1, bộ dữ liệu lớn đang dùng), `docs/06-backend/live-rescore/PLAN.md` (0.6, `simulate-inflow`), `docs/06-backend/job-quality-moderation/PLAN.md` (AD-29). Luật "hệ thống tự duyệt tin theo điểm" **không** làm ở đây, đã ghi vào `FEATURE_BACKLOG.md` mục 2 để làm sau.
 
@@ -50,6 +50,10 @@ Dời `expiresAt` của tin demo đang hiển thị ra ít nhất N ngày kể t
 - Tạo 3–4 tin `[Kịch bản]` cho Mây Xanh, trải vài vị trí (Backend, Frontend, Data, Marketing). Tin đã duyệt, **tự mời tắt**, chỉ tiêu 5–10, ngưỡng 80. Mỗi tin có sẵn khoảng 15–40 ứng viên đạt từ 80 trong bảng điểm.
 - Trước khi dựng, kiểm và in ra: hạn mức tự động còn lại trong ngày của Mây Xanh, tỉ lệ tự động, số ứng viên đã chạm trần 10 lời mời/ngày. Thiếu gì thì báo rõ, để lúc demo không gặp cảnh "bật mà không mời".
 - Lúc demo: bật tự mời, sau vài giây thấy "Đang giữ x/y lời mời" và nhãn "Tự động". Cho một ứng viên từ chối thì thấy hệ thống mời bù.
+- **Đã chốt lúc viết script (2026-11-30):**
+  - Tạo tin `[Kịch bản]` mới, không bật tự mời trên tin cũ. Mỗi tin chép nội dung, kỹ năng và ngành của tin demo lớn có nhiều ứng viên ≥ 80 nhất theo mẫu tiêu đề (Backend / Frontend / Data / Marketing). Script chấm bảng điểm của tin ngay, bằng cùng hàm với job đêm.
+  - Chỉ tiêu là **4 / 3 / 2 / 2**, không phải 5–10: bốn tin dùng chung 68 lượt tự động/ngày của Mây Xanh, và (4 + 3 + 2 + 2) × H 6 = 66 lời mời, nên bật cả bốn tin cùng lúc vẫn đủ lượt.
+  - Tin, đơn và lời mời ghi thẳng bằng Prisma, nên không tạo job alert hay thông báo. Lời mời 0.7 đặt ngày gửi là hôm qua, để không chiếm hạn mức và trần 10 lời mời/ngày của hôm nay.
 
 ### A3 — Bộ giải thích ngưỡng 80% (tự đề xuất ứng viên)
 
@@ -60,6 +64,48 @@ Với mỗi tin kịch bản ở A2, chọn khoảng 15 ứng viên trải đề
 - kết luận "được mời" hoặc "không được mời", kèm lý do.
 
 Báo cáo cũng ghi lại số đo đã có của bộ đánh giá Job Matcher (`docs/06-backend/job-matcher-phase2/eval/`), để trả lời "vì sao chọn các trọng số này". Báo cáo lưu ở `docs/06-backend/demo-scenarios/report-matching.md`.
+
+Cách lấy điểm thành phần: không chạy lại bộ đánh giá, không đổi trọng số hay ngưỡng. Script dùng đúng hàm chấm điểm của hệ thống (`ScoringJobMatcher` với `HYBRID_WEIGHTS_V2`, `SEMANTIC_CALIBRATION`), dựng đầu vào bằng các loader như `eval-job-matching.ts` (xem "Kết quả B0"), rồi in `MatchResult.components` và `notes`.
+
+#### A3b — Kiểm ngưỡng 80 trên bộ nhãn có sẵn
+
+Ngưỡng 80 (`autoOutreachMinScore`) là lựa chọn của chủ dự án ở AD-23. Bộ đánh giá trước đây chỉnh **trọng số** và tính đúng/sai theo mốc ≥ 70, **chưa kiểm mốc 80**. Phần này bổ sung bằng chứng cho ngưỡng.
+
+- **Dữ liệu:** 64 cặp ứng viên–tin có nhãn GOOD / PARTIAL / POOR (`job-matcher-phase2/eval/labels.json`, dữ liệu từ `seed-match-demo`). Chấm bằng **code hiện tại** (hybrid-v2, kèm yêu cầu xác nhận của GĐ3), không dùng số cũ trong `eval-results.md`. Tái dùng phần dựng dữ liệu của `eval-job-matching.ts`, không sửa file đó.
+- **Bảng in ra**, với ngưỡng 50 / 60 / 70 / 80 / 90:
+  - số cặp đạt ngưỡng ("được mời");
+  - độ chính xác: trong số được mời, bao nhiêu là GOOD;
+  - độ phủ: trong mọi cặp GOOD, bao nhiêu được mời;
+  - số cặp PARTIAL và POOR bị mời nhầm.
+- **Danh sách ca lệch ở mốc 80:** cặp GOOD dưới 80 (bị sót) và cặp không phải GOOD từ 80 trở lên (mời nhầm), kèm điểm thành phần, để giải thích vì sao lệch.
+- **Số đếm tay để đối chiếu** (điểm GĐ2, chưa phải code hiện tại):
+
+  | Ngưỡng | Được mời | Độ chính xác | Độ phủ (trên 12 GOOD) | POOR bị mời |
+  |---|---|---|---|---|
+  | 60 | 15 | 73% | 92% | 0 |
+  | 70 | 12 | 83% | 83% | 0 |
+  | 80 | 9 | 89% | 67% | 0 |
+  | 90 | 7 | 100% | 58% | 0 |
+
+- **Lập luận khi trình bày:** tự mời gửi lời mời thật mà không có người duyệt, nên ưu tiên độ chính xác hơn độ phủ. 80 giữ độ chính xác gần 90% mà không mời nhầm POOR. 90 sót gần một nửa số người hợp. Ngưỡng sửa được theo từng tin, công ty cần nhiều ứng viên có thể hạ xuống 70.
+- **Hạn chế ghi rõ trong báo cáo:**
+  - cỡ mẫu nhỏ (64 cặp, 12 GOOD);
+  - nhãn do người thiết kế dữ liệu tự gán;
+  - dữ liệu do LLM sinh.
+
+  Kết luận chỉ là "80 hợp lý trên dữ liệu đang có", **không** nói là ngưỡng tối ưu.
+- **Ghi vào** mục riêng của `report-matching.md`, chạy cùng `--report`. Script chỉ đọc, ngoại trừ vector embedding bị thiếu được lưu vào bảng embedding như khi có người xem điểm, giống `eval-job-matching.ts`.
+- **Điều kiện:** dữ liệu `@match-demo.local` (công ty "Công ty Demo Job Matcher") vẫn còn trên Neon. Nếu đã bị xoá thì báo chủ dự án, **không tự seed lại**.
+- **Kết quả lần chạy đầu (2026-11-30, code hiện tại, 64 cặp, 12 GOOD):**
+
+  | Ngưỡng | Được mời | GOOD | Mời nhầm (PARTIAL + POOR) | Độ chính xác | Độ phủ |
+  |---|---|---|---|---|---|
+  | 70 | 14 | 12 | 2 + 0 | 86% | 100% |
+  | 80 | 11 | 10 | 1 + 0 | 91% | 83% |
+  | 90 | 9 | 9 | 0 + 0 | 100% | 75% |
+
+  Code hiện tại cho điểm cao hơn bảng đếm tay ở trên (điểm GĐ2). So với mốc 70, mốc 80 chỉ bớt 1 lời mời nhầm nhưng sót thêm 2 GOOD. Vì vậy bằng chứng cho 80 so với 70 là **yếu**: hai mốc gần như ngang nhau, và 80 chỉ đứng được nhờ lập luận "ưu tiên độ chính xác". Chủ dự án quyết định giữ 80 hay hạ mặc định xuống 70. Nếu hạ thì đó là đổi hành vi, cần ghi vào AD-23.
+- Code ở `apps/server/scripts/lib/demo-scenarios/matching-report.ts`. Câu "Đọc bảng" trong báo cáo được sinh từ số của bảng, không viết sẵn kết luận.
 
 ### A4 — Kịch bản hồ sơ chờ lâu (0.4) và lời mời (0.7)
 
@@ -94,6 +140,22 @@ Báo cáo cũng ghi lại số đo đã có của bộ đánh giá Job Matcher (
   - danh sách các ca lệch, kèm mã lỗi thực tế.
 
   Nếu có ca lệch thì chủ dự án quyết định sửa nhãn hay sửa ngưỡng. Sửa ngưỡng thì tăng `QUALITY_SCORE_VERSION`.
+- **Đã chốt lúc viết (2026-11-30):**
+  - Bộ tin có **81 tin**, mỗi tin là một tin mẫu tốt cộng phần sửa. Vùng mong đợi gán theo phán đoán của người duyệt, không suy ra từ bộ chấm:
+    - 20 tin tốt;
+    - 51 tin lỗi chia 11 nhóm;
+    - 10 ca dễ bắt nhầm. Trong số này có vài ca mình **cố ý** đưa vào vì đoán bộ chấm sẽ bắt nhầm: "lệ phí … do công ty chi trả" (từ phủ định nằm sau từ khoá), "quản lý kênh Zalo OA", "trả lời inbox fanpage", mã số thuế 10 số bắt đầu bằng 0.
+  - Không có ca "lương tối thiểu > tối đa": API từ chối ngay lúc tạo tin, nên bộ chấm không bao giờ thấy loại tin này (`SALARY_INVALID`). Tiêu đề quá ngắn cũng không thử được, vì tiền tố `[Kịch bản] ` đã đủ 10 ký tự.
+  - Công ty chưa có lịch sử: "Công ty TNHH Công nghệ Sao Mai", tài khoản `ntd-kiem-duyet@demo-scenario.local`, mật khẩu như bộ demo lớn. Script tạo bằng Prisma và `--reset` xoá cả công ty lẫn gói.
+  - Tin A5 được nối với ca theo cặp (công ty, tiêu đề), vì có tiêu đề trùng với tin A2 của Mây Xanh.
+  - Code ở `apps/server/scripts/lib/demo-scenarios/quality-cases.ts`. `--only quality` cần server, lần chạy đủ thì bỏ qua A5 khi server tắt.
+- **Kết quả A5 (2026-11-30, `report-quality.md`):**
+  - Đúng vùng 58/81 (72%). Bộ chấm **bắt đủ mã lỗi** mong đợi ở cả 81/81 tin: phần phát hiện tốt, phần lệch nằm ở **mức trừ**.
+  - 20/20 tin tốt được đề xuất duyệt; 6/6 tin đòi tiền và 5/5 tin kéo ra Zalo/Telegram bị đề xuất từ chối.
+  - 17/24 tin mong đợi "Cần xem kỹ" lại được **đề xuất duyệt** (điểm 88–98): một lỗi mềm (viết hoa, emoji, số điện thoại trong mô tả, hứa thu nhập khủng, thực tập đòi kinh nghiệm) chỉ trừ vài điểm tổng, không kéo được xuống dưới 80.
+  - 2 tin mong đợi từ chối lại được đề xuất duyệt: S03 (một dòng mô tả, không yêu cầu, 87 điểm) và T03 ("kiếm tiền online" không rõ việc, 92 điểm).
+  - 3 ca dễ bắt nhầm bị bắt nhầm đúng như dự đoán: K06 (phủ định đứng sau từ khoá ⇒ đề xuất từ chối), K07/K08 (Zalo/inbox là nội dung công việc ⇒ cần xem kỹ).
+  - Việc chủ dự án chốt: (1) giữ bộ chấm và sửa nhãn, hay (2) sửa bộ chấm (mức trừ lỗi mềm, luật "mã rủi ro bất kỳ ⇒ ít nhất Cần xem kỹ", phủ định sau từ khoá) rồi tăng `QUALITY_SCORE_VERSION`. Nếu định cho hệ thống tự duyệt tin theo điểm thì nên sửa trước, vì T03 hiện được 92 điểm.
 - Lúc demo: mở hàng chờ, tab "Đề xuất từ chối" có lý do tự sinh. Mở một tin để thấy bảng sáu tiêu chí và cụm từ bị bắt. Rồi duyệt / từ chối hàng loạt.
 
 ### A6 — Kiểm tra trước buổi demo
@@ -199,6 +261,46 @@ Hại:
 7. **Tài liệu:** cập nhật `FEATURE_BACKLOG.md`, `PROJECT_STATUS.md`.
 
 Ước lượng: phần A ~1,5–2 ngày (phần lớn là viết bộ tin kiểm duyệt), phần B ~0,5–1 ngày, kịch bản và kiểm tổng ~0,5 ngày.
+
+## Kết quả B0 (2026-11-30, chỉ đọc code và SELECT trên Neon)
+
+### Mây Xanh (A2)
+
+- Gói **Doanh nghiệp** đang ACTIVE tới 27/02/2027: hạn mức 86 lời mời/ngày, **H = 6**, tỉ lệ tự động 80% ⇒ tối đa **68 lời mời tự động/ngày**. Hôm nay chưa dùng lời mời nào. Số tin trong kỳ gói: 0/100.
+- Tin đang bật tự mời `[Kiểm 0.5 #2]`: mục tiêu 1 ⇒ giữ 1 × 6 = 6 lời mời; đang có 5 PENDING ⇒ còn thiếu 1, có 16 ứng viên ≥ 80, không có dấu "hết ứng viên". Lượt kế tiếp sẽ mời thêm đúng 1 người rồi dừng. Đây là lý do "bật mà không thấy mời": mục tiêu 1 thì hồ sơ gửi ra rất ít, và phải chờ cron 15 phút.
+- ⇒ A2 đặt mục tiêu 5–10 (giữ 30–60 lời mời), dư sức trong 68 lượt/ngày. Chọn tin có nhiều ứng viên ≥ 80: "Data Analyst Intern" (49), "Thực tập sinh Backend Node.js (Demo)" (44), "[Mô phỏng] Thực tập sinh Lập trình Java Spring Boot" (42) — chưa có lời mời nào. Script tạo tin `[Kịch bản]` mới hay dùng lại các tin này sẽ chốt lúc viết A2 (tin mới phải chấm điểm xong mới mời được).
+
+### Hàm của từng lượt (phần B)
+
+| Lượt | Hàm gọi | Theo công ty? | Chống chạy chồng sẵn có |
+|---|---|---|---|
+| Tự mời | `runAutoOutreachCycle(deps)`, hoặc `autoOutreachService.runForCompany(companyId, deadline)` | có (`runForCompany`) | khoá Redis theo công ty (`autoOutreachRunStore.tryLock`) ⇒ LOCKED. Cờ `running` của cron nằm trong closure, nút không dùng được ⇒ nút dựa vào khoá theo công ty và khoá "đang chạy" của run-now |
+| Chấm lại ứng viên đã sửa | `liveRescoreService.drain("cron")` | không | cờ `running` (singleton) ⇒ BUSY |
+| Tự chuyển / tự đóng hồ sơ | `applicationAutomationService.runDaily({ companyId? })` | có | cờ `dailyRunning` (singleton) ⇒ LOCKED |
+| Nhắc hồ sơ chờ lâu | `applicationAutomationService.runWeeklyReminder({ companyId? })` | có | cờ `weeklyRunning` ⇒ LOCKED |
+| Email gộp job alert | `jobAlertService.runDaily()` | không | cờ `dailyRunning` ⇒ LOCKED |
+| Chấm lại bảng điểm toàn bộ | `runMatchScoreNightly(deps)` (+ `matchScoreRunStore.saveNightly` như cron) | — | `rescoreAll` trả LOCKED |
+| Chấm lại một công ty | `matchScoreService.rescoreAll({ companyId, budgetMs })` (như script `--company`) | có | cùng cờ `allRunning` |
+| Hết hạn lời mời | `runCandidateOutreachExpirySweep(repo, logger)` | không | không cần (một câu UPDATE) |
+
+- Mọi service trên đều đăng ký **singleton** ⇒ nút trong process server dùng chung cờ với cron. Kết quả LOCKED/BUSY trả về 409.
+- `DEV_SKIP_EMAIL_SENDING=true` trong `.env` hiện tại ⇒ lượt email gộp bấm được ở môi trường demo.
+- Audit: `AuditActionGroup` nằm trong `packages/shared-types` (6 nhóm). Thêm nhóm `AUTOMATION` phải sửa shared-types, `audit-log.actions.ts`, nhãn ở `apps/web/src/lib/audit-activity.ts` và `ActivityLegendDialog.tsx`, cùng `AuditEntityType` thêm `"Automation"`. Code cũ có ghi chú "không thêm nhóm thứ 7" cho báo cáo tin; với lượt tự động không có nhóm cũ nào hợp nên vẫn giữ D5 (nhóm riêng).
+
+### Điểm thành phần cho A3
+
+- Bảng `job_candidate_match_scores` chỉ lưu điểm tổng, **không** lưu điểm thành phần.
+- Lấy điểm thành phần bằng đúng cách `eval-job-matching.ts` làm: `CandidateMatchProfileLoader.loadMany` + `JobMatchProfileLoader.load` + cosine từ `MatchEmbeddingService`, chấm bằng `new ScoringJobMatcher(HYBRID_WEIGHTS_V2, SEMANTIC_CALIBRATION)`. `MatchResult.components` có điểm và trọng số từng phần, `notes` có câu giải thích tiếng Việt.
+- Trên giao diện Employer đã có `GET /employer/applications/:id/match` (chi tiết điểm của hồ sơ đã ứng tuyển) để chỉ trực tiếp khi demo.
+
+### Công ty cho bộ tin kiểm duyệt (Q3, A5)
+
+- Hai công ty có lịch sử (đều `requiresApproval=true`, VERIFIED, gói Doanh nghiệp, 0/100 tin trong kỳ, không có báo cáo đang mở, không bị thu hồi):
+  - **Thanh toán Tia Chớp** (`clargedemocomptiachoppay`): 13 lần gửi, 11 duyệt, 1 từ chối.
+  - **Quảng cáo Tầm Nhìn Mới** (`clargedemocomptamnhinmoi`): 10 lần gửi, 10 duyệt, 0 từ chối.
+- **Không có** công ty nào chưa từng có tin được duyệt ⇒ A5 phải **tạo mới** một công ty `@demo-scenario.local` (VERIFIED, `requiresApproval=true`, gói Doanh nghiệp ACTIVE) để demo tiêu chí 6 "Công ty chưa có tin nào được duyệt".
+- Lưu ý: tiêu chí 6 đếm **mọi** lần gửi/từ chối của công ty. Nếu Admin từ chối nhiều tin A5 của Tia Chớp / Tầm Nhìn Mới thì tỉ lệ từ chối tăng (ngưỡng ≥ 4 lần gửi và ≥ 50% bị từ chối) và điểm các tin sau bị kéo xuống. Nên chia ca "đáng từ chối" đều cho hai công ty và chạy lại `--report` khi cần, hoặc `--reset` trước buổi demo.
+- Hạn mức đăng tin tính theo **số tin tạo trong kỳ gói** (`createdAt` trong kỳ), mỗi công ty 100 ⇒ ~40 tin mỗi công ty là đủ chỗ.
 
 ## Ngoài phạm vi
 
