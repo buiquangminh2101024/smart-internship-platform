@@ -88,7 +88,7 @@ Chỉ chấm các mục **không bắt buộc** lúc gửi duyệt. Hạn nộp,
 
 | Mã lỗi | Điều kiện | Trừ | Giải thích |
 |---|---|---|---|
-| `INTERN_EXPERIENCE_HIGH` | Loại tin `INTERNSHIP` và yêu cầu ≥ 1 năm kinh nghiệm | 40 | Sinh viên thực tập thường chưa có kinh nghiệm đi làm. |
+| `INTERN_EXPERIENCE_HIGH` | Loại tin `INTERNSHIP` và yêu cầu ≥ 1 năm kinh nghiệm | 40 | Sinh viên thực tập thường chưa có kinh nghiệm đi làm. *v2:* câu gửi NTD là "Tin thực tập yêu cầu N năm kinh nghiệm làm việc. Nếu ý là thời gian sử dụng kỹ năng, hãy ghi số năm ở từng kỹ năng." — `minExperienceYears` là kinh nghiệm **làm việc**; số năm dùng kỹ năng ghi ở số năm yêu cầu của từng kỹ năng. |
 | `INTERN_EXPERIENCE_SOME` | Loại tin `INTERNSHIP`, yêu cầu > 0 và < 1 năm | 10 | Chấp nhận được nhưng thu hẹp người nộp. |
 | `TOO_MANY_REQUIRED_SKILLS` | > 8 kỹ năng bắt buộc | 20 | Yêu cầu dàn trải, khó có ai đạt (SocialTalent gọi là "requirements bloat"). |
 | ~~`REQUIREMENTS_NOT_CONFIRMED`~~ | **Bỏ sau bước 3** | — | 99,5% tin dính nên không phân biệt được tin tốt / kém; dùng hay không dùng tính năng AI không phải chất lượng tin. |
@@ -108,6 +108,12 @@ So khớp từ khoá trên tiêu đề, mô tả, yêu cầu, quyền lợi **sa
 | `INTERN_SALARY_OUTLIER` | Tin `INTERNSHIP` có `salaryMax` (hoặc `salaryMin`) > 20.000.000 VND/tháng | 55 (30 trước bước 3) | Không | Lương thực tập cao bất thường, hay dùng để câu người. Ngưỡng chỉnh trong cấu hình sau bước hiệu chỉnh. |
 | `RESUBMITTED_UNCHANGED` | Lần gửi trước bị từ chối, và nội dung **không đổi** so với lần gửi đó (mã băm nội dung trùng) | 30 | Không | Gửi lại mà không sửa theo góp ý. **Gửi lại có sửa thì không bị trừ**: đó là quy trình mong muốn. |
 | `REJECTED_MANY_TIMES` | Tin đã bị từ chối ≥ 3 lần | 20 | Không | Lặp lại nhiều lần mà vẫn không đạt. |
+
+**Ngoại lệ khi khớp từ khoá (v2, 2026-11-30).** Ba chỗ bắt nhầm tìm thấy ở bộ tin có nhãn (A5 của `docs/06-backend/demo-scenarios/PLAN.md`):
+
+- *Đòi tiền, phủ định đứng sau:* bỏ qua lần khớp nếu trong cùng vế câu, ≤ 40 ký tự sau từ khoá, có "do / được + công ty / doanh nghiệp + chi trả / trả / tài trợ / hỗ trợ / chịu / đài thọ" ("Lệ phí thi chứng chỉ do công ty chi trả"). Phủ định đứng trước nhận thêm dạng "công ty chi trả / hỗ trợ + từ khoá". **Không** coi "hoàn lại" là ngoại lệ: "đặt cọc … hoàn lại sau" vẫn là đòi tiền.
+- *Kênh ngoài là nội dung công việc:* bỏ qua lần khớp từ khoá kênh ngoài khi ngay trước nó là "trả lời / vận hành / quản lý / kênh / xử lý", hoặc ngay sau nó là "OA / official account / fanpage / của khách hàng" ("vận hành kênh Zalo OA", "trả lời inbox fanpage"). "Kết bạn Zalo với chị…", "inbox trực tiếp cho admin" vẫn bị bắt.
+- *Mã số thuế không phải số điện thoại* (`CONTACT_IN_CONTENT`): bỏ dãy số đứng sau "mã số thuế / MST / mã số doanh nghiệp" trước khi dò số điện thoại.
 
 **Mã băm nội dung:** SHA-256 của tiêu đề, mô tả, yêu cầu, quyền lợi, lương, loại tin, thành phố, ngành, địa chỉ, kinh nghiệm, danh sách kỹ năng (id + mức) và ngành phù hợp (id + mức), xếp theo thứ tự cố định. Mã được lưu vào cột riêng `submittedContentHash`, **chỉ ghi lúc gửi duyệt**. Lần chấm lại (nút của Admin, sự kiện công ty, sửa tin đang hiển thị) không ghi cột này. Nếu dùng chung cột với lần chấm gần nhất thì sẽ sai: Admin bấm "Chấm lại" một tin nháp vừa được NTD sửa sau khi bị từ chối, mã bị ghi đè bằng nội dung mới, và lần gửi lại bị tính nhầm là "không sửa gì". Khi NTD gửi lại, so mã mới với `submittedContentHash`, và chỉ trừ khi thao tác kiểm duyệt gần nhất là `REJECTED`.
 
@@ -132,6 +138,20 @@ Lỗi của tiêu chí 6 **không** đưa vào lý do từ chối gửi cho NTD 
 | `NEEDS_REVIEW` — *Cần xem kỹ* | Còn lại | Không chọn sẵn; Admin nên mở từng tin |
 
 Ngưỡng 80 / 50 được chọn để thận trọng ở vùng duyệt (đọc lý do ở tiêu chí 5). Hai ngưỡng được chốt lại sau bước hiệu chỉnh (bước 3).
+
+#### Luật vùng theo mã lỗi (v2, 2026-11-30)
+
+Ở v1, một lỗi mềm trừ 10–25 điểm của một tiêu chí nên tổng chỉ giảm 2–5 điểm; tin vẫn ≥ 80 và rơi vào *Đề xuất duyệt*. v2 giữ nguyên trọng số và mức trừ, thêm hai luật xét **sau** ba điều kiện ở bảng trên:
+
+| Luật | Điều kiện | Kết quả |
+|---|---|---|
+| Mã cần người xem (`QUALITY_REVIEW_CODES`) | Có `TITLE_SHOUTING`, `SPAMMY_FORMAT`, `CONTACT_IN_CONTENT`, `TOO_GOOD_TO_BE_TRUE`, `INTERN_EXPERIENCE_HIGH` hoặc `SALARY_RANGE_WIDE` | Không vào *Đề xuất duyệt* (tối đa *Cần xem kỹ*) |
+| Tổ hợp `THIN_CONTENT` | `DESCRIPTION_TOO_SHORT` + `NO_REQUIREMENTS` | *Đề xuất từ chối*: "Không đủ thông tin để ứng tuyển: mô tả quá ngắn và không có yêu cầu." |
+| Tổ hợp `VAGUE_PROMISE` | `TOO_GOOD_TO_BE_TRUE` + (`DESCRIPTION_SHORT` hoặc `DESCRIPTION_TOO_SHORT`) | *Đề xuất từ chối*: "Hứa hẹn thu nhập nhưng không nói rõ công việc." |
+| Tổ hợp `OFF_PLATFORM_WITH_CONTACT` | `OFF_PLATFORM_CONTACT` + `CONTACT_IN_CONTENT` | *Đề xuất từ chối*: "Để thông tin liên hệ riêng và mời liên hệ qua kênh ngoài nền tảng." |
+
+- `DESCRIPTION_TOO_SHORT`, `DESCRIPTION_SHORT`, các mã `NO_*`, lương thoả thuận, `COMPANY_NO_HISTORY`… **một mình không** chặn vùng duyệt: điểm tổng đã trừ. Không có luật đếm số mã lỗi (chủ dự án chốt bỏ: phạt lặp và đánh vào NTD mới).
+- Kết quả chấm có `bandRules: { band, code, message }[]`, lưu trong `qualityBreakdown` (bản ghi v1 không có ⇒ mảng rỗng). Thẻ điểm hiện dòng đỏ cho tổ hợp từ chối, dòng vàng cho mã cần người xem, cùng chỗ với cờ chặn.
 
 ### Ví dụ
 
@@ -160,6 +180,8 @@ Mỗi mã lỗi của tiêu chí 1–5 gắn với một lý do chọn sẵn c�
 | Nội dung không phù hợp | `TITLE_LENGTH`, `TITLE_SHOUTING`, `SPAMMY_FORMAT`, `CONTACT_IN_CONTENT`, `OFF_PLATFORM_CONTACT`, `TOO_GOOD_TO_BE_TRUE`, `INTERN_SALARY_OUTLIER` |
 | Vi phạm chính sách | `ASKS_FOR_MONEY` |
 | (không đưa vào lý do) | `SALARY_NEGOTIABLE`, `SALARY_ONE_SIDED`, `INTERN_EXPERIENCE_SOME`, `PENDING_SKILLS`, `DESCRIPTION_SHORT`, `RESUBMITTED_UNCHANGED`, `REJECTED_MANY_TIMES`, tiêu chí 6 |
+
+*v2:* tin có tổ hợp từ chối thì câu của tổ hợp đứng đầu phần chi tiết.
 
 Chuỗi lý do có cùng dạng với chuỗi `RejectJobModal` đang ghép: `"<các lý do chọn sẵn>. <chi tiết từng lỗi>"`. Ví dụ: `"Thiếu thông tin, Vi phạm chính sách. Mô tả công việc quá ngắn (90/150 ký tự); nội dung yêu cầu ứng viên nộp tiền."`
 

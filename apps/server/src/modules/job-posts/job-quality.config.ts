@@ -3,7 +3,8 @@
 // ngưỡng hay từ khoá nào thì TĂNG `QUALITY_SCORE_VERSION`, để UI báo điểm cũ đã lỗi thời và
 // script `score-job-quality` biết tin nào cần chấm lại.
 
-export const QUALITY_SCORE_VERSION = 1;
+// v2 (2026-11-30): luật vùng theo mã lỗi + sửa ba chỗ bắt nhầm (demo-scenarios/PLAN.md A7).
+export const QUALITY_SCORE_VERSION = 2;
 
 export type JobQualityCriterionKey = "COMPLETENESS" | "CONTENT" | "TRANSPARENCY" | "INTERNSHIP_FIT" | "RISK" | "COMPANY";
 
@@ -118,6 +119,52 @@ export const QUALITY_BANDS = {
 export const QUALITY_HARD_FLOOR_EXEMPT: ReadonlySet<JobQualityCriterionKey> = new Set<JobQualityCriterionKey>(["COMPANY"]);
 
 /**
+ * v2 — mã lỗi "cần người xem": có một mã thì tin không vào vùng đề xuất duyệt, dù tổng bao nhiêu.
+ * Một lỗi mềm chỉ làm tổng giảm 2–5 điểm, nên điểm số một mình không đưa được tin xuống
+ * "cần xem kỹ". Giá trị là câu giải thích cho Admin (vì sao loại lỗi này cần người xem).
+ * Mô tả ngắn, thiếu mục, lương thoả thuận, công ty mới… KHÔNG có ở đây: một mình chúng tin vẫn đăng được.
+ */
+export const QUALITY_REVIEW_CODES: Partial<Record<JobQualityIssueCode, string>> = {
+  TITLE_SHOUTING: "Tiêu đề viết hoa toàn bộ là kiểu tin rao vặt, cần người xem.",
+  SPAMMY_FORMAT: "Tiêu đề trình bày kiểu tin rao vặt, cần người xem.",
+  CONTACT_IN_CONTENT: "Tin để thông tin liên hệ riêng, kéo ứng viên ra ngoài nền tảng, cần người xem.",
+  TOO_GOOD_TO_BE_TRUE: "Lời hứa hẹn quá mức hay gặp ở tin xấu, cần người xem.",
+  INTERN_EXPERIENCE_HIGH: "Tin thực tập đòi kinh nghiệm làm việc, có thể đăng nhầm loại tin hoặc nhầm với số năm dùng kỹ năng, cần người xem.",
+  SALARY_RANGE_WIDE: "Khoảng lương quá rộng, dễ là con số để câu người, cần người xem.",
+};
+
+/** v2 — mã luật của tổ hợp từ chối (lưu trong `qualityBreakdown.bandRules`). */
+export type QualityRejectComboCode = "THIN_CONTENT" | "VAGUE_PROMISE" | "OFF_PLATFORM_WITH_CONTACT";
+
+/**
+ * v2 — tổ hợp mã lỗi ⇒ đề xuất từ chối, dù tổng cao. Khớp khi có ĐỦ `allOf` và (nếu có `anyOf`)
+ * ít nhất một mã của `anyOf`. `message` vào thẻ điểm và đứng đầu lý do từ chối tự sinh.
+ */
+export const QUALITY_REJECT_COMBOS: ReadonlyArray<{
+  code: QualityRejectComboCode;
+  allOf: readonly JobQualityIssueCode[];
+  anyOf?: readonly JobQualityIssueCode[];
+  message: string;
+}> = [
+  {
+    code: "THIN_CONTENT",
+    allOf: ["DESCRIPTION_TOO_SHORT", "NO_REQUIREMENTS"],
+    message: "Không đủ thông tin để ứng tuyển: mô tả quá ngắn và không có yêu cầu.",
+  },
+  {
+    code: "VAGUE_PROMISE",
+    allOf: ["TOO_GOOD_TO_BE_TRUE"],
+    anyOf: ["DESCRIPTION_SHORT", "DESCRIPTION_TOO_SHORT"],
+    message: "Hứa hẹn thu nhập nhưng không nói rõ công việc.",
+  },
+  {
+    code: "OFF_PLATFORM_WITH_CONTACT",
+    allOf: ["OFF_PLATFORM_CONTACT", "CONTACT_IN_CONTENT"],
+    message: "Để thông tin liên hệ riêng và mời liên hệ qua kênh ngoài nền tảng.",
+  },
+];
+
+/**
  * Từ khoá tiêu chí 5, viết KHÔNG DẤU, chữ thường (so trên văn bản đã `foldText`). Khớp theo
  * ranh giới từ. Mỗi nhóm trừ tối đa một lần.
  */
@@ -161,7 +208,24 @@ export const QUALITY_KEYWORDS = {
  * vế ("không cần nộp tiền hay đặt cọc"), tối đa 20 ký tự giữa chừng.
  */
 export const QUALITY_MONEY_NEGATION =
-  /(?:^|[^a-z0-9])(?:mien|khong|ko)(?:\s+(?:thu|mat|can|co|yeu cau|phai|ton))?(?:\s+[a-z ]{0,20}?\s(?:hay|hoac|va))?\s*$/;
+  /(?:^|[^a-z0-9])(?:(?:mien|khong|ko)(?:\s+(?:thu|mat|can|co|yeu cau|phai|ton))?(?:\s+[a-z ]{0,20}?\s(?:hay|hoac|va))?|(?:cong ty|doanh nghiep)\s+(?:chi tra|tra|tai tro|ho tro|chiu|dai tho))\s*$/;
+
+/**
+ * v2 — phủ định đứng SAU từ khoá "đòi tiền": "Lệ phí thi chứng chỉ do công ty chi trả". So trên
+ * đoạn không dấu ngay sau từ khoá, trong cùng vế câu (không qua . ; ! ? xuống dòng), tối đa 40
+ * ký tự giữa chừng. "Hoàn lại" KHÔNG phải ngoại lệ: "đặt cọc … hoàn lại sau" vẫn là đòi tiền.
+ */
+export const QUALITY_MONEY_PAID_BY_COMPANY =
+  /^[^.;!?\n]{0,40}?(?<![a-z0-9])(?:do|duoc)\s+(?:cong ty|doanh nghiep)\s+(?:chi tra|tra|tai tro|ho tro|chiu|dai tho)(?![a-z0-9])/;
+
+/**
+ * v2 — từ khoá kênh ngoài là NỘI DUNG CÔNG VIỆC, không phải mời ứng viên liên hệ: "vận hành kênh
+ * Zalo OA", "trả lời inbox fanpage". `before` so đoạn không dấu ngay trước từ khoá, `after` ngay sau.
+ */
+export const QUALITY_OFF_PLATFORM_WORK = {
+  before: /(?:^|[^a-z0-9])(?:tra loi|van hanh|quan ly|kenh|xu ly)\s*$/,
+  after: /^\s*(?:oa|official account|fanpage|cua khach hang)(?![a-z0-9])/,
+} as const;
 
 /** Lý do chọn sẵn của `RejectJobModal` (giữ đúng chữ và thứ tự của frontend). */
 export const REJECT_PRESET_REASONS = ["Thiếu thông tin", "Nội dung không phù hợp", "Thông tin không hợp lệ", "Vi phạm chính sách"] as const;

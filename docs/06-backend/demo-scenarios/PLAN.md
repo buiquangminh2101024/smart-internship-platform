@@ -160,7 +160,7 @@ Ngưỡng 80 (`autoOutreachMinScore`) là lựa chọn của chủ dự án ở 
 
 ### A7 — Sửa bộ chấm chất lượng tin (v2, theo báo cáo A5)
 
-> **Trạng thái: ĐÃ CHỐT Q1–Q4 (2026-11-30).** Chủ dự án chốt hướng "sửa bộ chấm" sau khi xem `report-quality.md`, rồi chốt bốn câu hỏi bên dưới. Đã viết đợt `HOLDOUT` 20 tin và đổi nhãn 4 ca (bước 1), **chờ chủ dự án rà nhãn**. Chưa sửa code bộ chấm.
+> **Trạng thái: ĐÃ CHỐT Q1–Q4 (2026-11-30).** Chủ dự án chốt hướng "sửa bộ chấm" sau khi xem `report-quality.md`, rồi chốt bốn câu hỏi bên dưới. Chủ dự án đã rà nhãn đợt `HOLDOUT` (bước 1). **Bước 2–4 đã làm (2026-11-30):** tài liệu, bộ chấm v2, `bandRules` trên thẻ điểm; test server 922/922, type-check và lint web sạch. **Bước 5 chờ server:** backend tắt lúc chạy (gateway 8080 trả 502), dry-run đọc đủ 101 tin.
 
 **Chẩn đoán.** Bộ chấm v1 bắt đủ mã lỗi ở 81/81 tin, nên phần phát hiện đúng. Chỗ lệch nằm ở bước đổi mã lỗi thành vùng:
 - Mỗi tiêu chí bắt đầu từ 100 và có trọng số 10–25. Một lỗi mềm trừ 10–25 điểm của *một tiêu chí*, nên tổng chỉ giảm 2–5 điểm.
@@ -335,11 +335,11 @@ Tin thực tập ghi 2 năm kinh nghiệm làm việc thì phần lớn sinh vi�
 
 #### Thứ tự làm sau khi duyệt
 
-1. Viết đợt `HOLDOUT` 20 tin, chủ dự án rà nhãn. **Đã viết (2026-11-30), chờ rà nhãn.**
-2. Cập nhật AD-29 và plan `job-quality-moderation`.
-3. Sửa `job-quality.config.ts` và `job-quality.ts` (thay đổi 1–4), tăng phiên bản, viết test đơn vị.
-4. Thay đổi 5: thêm `bandRules` vào kết quả, DTO, `JobQualityCard`, `buildRejectReason`.
-5. Gửi đợt `HOLDOUT` qua API.
+1. Viết đợt `HOLDOUT` 20 tin, chủ dự án rà nhãn. **Xong (2026-11-30).**
+2. Cập nhật AD-29 và plan `job-quality-moderation`. **Xong.**
+3. Sửa `job-quality.config.ts` và `job-quality.ts` (thay đổi 1–4), tăng phiên bản, viết test đơn vị. **Xong:** `QUALITY_SCORE_VERSION` = 2, 10 test v2 mới, sửa 4 test cũ lệch theo luật mới (Zalo + số điện thoại nay là tổ hợp từ chối; ca mép vùng duyệt đổi sang đầy đủ + minh bạch vì mô tả quá ngắn + không yêu cầu nay là tổ hợp).
+4. Thay đổi 5: thêm `bandRules` vào kết quả, DTO, `JobQualityCard`, `buildRejectReason`. **Xong:** thêm cả hộp "Cách tính điểm" (v2).
+5. Gửi đợt `HOLDOUT` qua API: `--only quality` xoá và gửi lại cả 101 tin, nên tin A5 cũng được chấm bằng v2. **Chờ chủ dự án bật lại server** (phải khởi động lại sau khi sửa code để chạy bộ chấm v2).
 6. Chấm lại tin A5 và tin cũ bằng `score-job-quality` (dry-run rồi chạy thật).
 7. Chạy `--report` và ghi kết quả.
 

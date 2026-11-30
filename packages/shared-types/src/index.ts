@@ -1091,6 +1091,14 @@ export interface JobQualityCriterionDto {
   issues: JobQualityIssueDto[];
 }
 
+export interface JobQualityBandRuleDto {
+  /** Vùng tối đa luật cho phép. */
+  band: Exclude<JobQualityBand, "SUGGEST_APPROVE">;
+  /** Mã tổ hợp (ví dụ `THIN_CONTENT`) hoặc mã lỗi cần người xem (ví dụ `TITLE_SHOUTING`). */
+  code: string;
+  message: string;
+}
+
 export interface JobQualityDto {
   score: number;
   band: JobQualityBand;
@@ -1101,6 +1109,12 @@ export interface JobQualityDto {
   criteria: JobQualityCriterionDto[];
   /** Mã lỗi chặn (ví dụ đòi nộp tiền): có cờ thì luôn ở vùng đề xuất từ chối. */
   flags: string[];
+  /**
+   * Bộ chấm v2 — luật vùng theo mã lỗi đã khớp, mỗi luật kèm câu giải thích: `SUGGEST_REJECT` là
+   * tổ hợp lỗi đẩy tin vào vùng đề xuất từ chối, `NEEDS_REVIEW` là mã lỗi cần người xem (tin không
+   * vào vùng đề xuất duyệt). Điểm v1 đã lưu ⇒ mảng rỗng.
+   */
+  bandRules: JobQualityBandRuleDto[];
   /** Lý do từ chối tự sinh; null = không có lỗi nào được đưa vào lý do. */
   suggestedRejectReason: string | null;
   /** `version` khác phiên bản bộ chấm hiện tại. */

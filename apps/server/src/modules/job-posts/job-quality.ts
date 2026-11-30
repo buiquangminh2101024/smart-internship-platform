@@ -10,9 +10,13 @@ import {
   QUALITY_HARD_FLOOR_EXEMPT,
   QUALITY_KEYWORDS,
   QUALITY_MONEY_NEGATION,
+  QUALITY_MONEY_PAID_BY_COMPANY,
+  QUALITY_OFF_PLATFORM_WORK,
   QUALITY_PENALTIES,
   QUALITY_PENALTY_CAPS,
+  QUALITY_REJECT_COMBOS,
   QUALITY_REJECT_REASON,
+  QUALITY_REVIEW_CODES,
   QUALITY_SCORE_VERSION,
   QUALITY_THRESHOLDS as T,
   REJECT_PRESET_REASONS,
@@ -77,6 +81,16 @@ export interface JobQualityCriterionResult {
   issues: JobQualityIssue[];
 }
 
+/**
+ * v2 — một luật vùng theo mã lỗi đã khớp: tổ hợp từ chối (`SUGGEST_REJECT`, `code` là mã tổ hợp)
+ * hoặc mã cần người xem (`NEEDS_REVIEW`, `code` là mã lỗi). `band` là vùng TỐI ĐA luật cho phép.
+ */
+export interface JobQualityBandRule {
+  band: Exclude<JobQualityBand, "SUGGEST_APPROVE">;
+  code: string;
+  message: string;
+}
+
 export interface JobQualityResult {
   score: number;
   band: JobQualityBand;
@@ -84,6 +98,8 @@ export interface JobQualityResult {
   criteria: JobQualityCriterionResult[];
   /** Mã lỗi gắn cờ chặn (ví dụ ASKS_FOR_MONEY). */
   flags: JobQualityIssueCode[];
+  /** Luật vùng theo mã lỗi đã khớp (tổ hợp từ chối trước, rồi mã cần người xem). */
+  bandRules: JobQualityBandRule[];
   contentHash: string;
 }
 
@@ -121,19 +137,30 @@ function foldWithMap(text: string): { folded: string; source: string; origin: nu
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Điều kiện loại lần khớp: `before` so đoạn không dấu ngay trước từ khoá, `after` ngay sau. */
+interface KeywordExclusion {
+  before?: RegExp;
+  after?: RegExp;
+}
+
+/** Độ dài đoạn không dấu trước / sau từ khoá đem so với điều kiện loại trừ. */
+const EXCLUSION_WINDOW = 60;
+
 /**
  * Tìm từ khoá đầu tiên của nhóm (theo ranh giới từ, trên văn bản không dấu). Trả đoạn GỐC đã
- * khớp (giữ dấu) để câu giải thích chỉ rõ cụm từ. `negation` (nếu có) loại lần khớp đứng sau
- * từ phủ định ("miễn phí đào tạo").
+ * khớp (giữ dấu) để câu giải thích chỉ rõ cụm từ. `exclude` (nếu có) loại lần khớp có đoạn trước
+ * khớp `before` ("miễn phí đào tạo") hoặc đoạn sau khớp `after` ("lệ phí … do công ty chi trả").
  */
-function findKeyword(text: string, keywords: readonly string[], negation?: RegExp): string | null {
+function findKeyword(text: string, keywords: readonly string[], exclude?: KeywordExclusion): string | null {
   const { folded, source, origin } = foldWithMap(text);
   for (const keyword of keywords) {
     const re = new RegExp(`(?<![a-z0-9])${escapeRegex(keyword).replace(/ /g, "\\s+")}(?![a-z0-9])`, "g");
     for (const m of folded.matchAll(re)) {
       const start = m.index ?? 0;
-      if (negation && negation.test(folded.slice(Math.max(0, start - 40), start))) continue;
-      return source.slice(origin[start], origin[start + m[0].length]);
+      const end = start + m[0].length;
+      if (exclude?.before?.test(folded.slice(Math.max(0, start - EXCLUSION_WINDOW), start))) continue;
+      if (exclude?.after?.test(folded.slice(end, end + EXCLUSION_WINDOW))) continue;
+      return source.slice(origin[start], origin[end]);
     }
   }
   return null;
@@ -152,8 +179,11 @@ const LINK_RE = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|vn|com\.vn|net\.vn|me|
 const EMOJI_RE = /\p{Extended_Pictographic}/gu;
 const REPEAT_RE = new RegExp(`([^\\s\\d])\\1{${T.repeatedCharRun - 1},}`, "u");
 
+/** v2 — dãy số sau "mã số thuế / MST / mã số doanh nghiệp" (văn bản không dấu): không phải số điện thoại. */
+const TAX_ID_RE = /(?<![a-z0-9])(?:ma so thue|ma so doanh nghiep|mst)\s*[:(]?\s*\d[\d\s.-]{7,16}\d/g;
+
 function contactKind(text: string): string | null {
-  if (PHONE_RE.test(text)) return "số điện thoại";
+  if (PHONE_RE.test(foldText(text).replace(TAX_ID_RE, " "))) return "số điện thoại";
   if (EMAIL_RE.test(text)) return "email";
   if (LINK_RE.test(text)) return "đường link";
   return null;
@@ -236,7 +266,10 @@ function scoreInternshipFit(input: JobQualityInput, add: IssueSink) {
   const years = input.minExperienceYears ?? 0;
   if (input.jobType === "INTERNSHIP") {
     if (years >= T.internMaxExperienceYears)
-      add("INTERN_EXPERIENCE_HIGH", `Tin thực tập yêu cầu ${String(years).replace(".", ",")} năm kinh nghiệm.`);
+      add(
+        "INTERN_EXPERIENCE_HIGH",
+        `Tin thực tập yêu cầu ${String(years).replace(".", ",")} năm kinh nghiệm làm việc. Nếu ý là thời gian sử dụng kỹ năng, hãy ghi số năm ở từng kỹ năng.`,
+      );
     else if (years > 0) add("INTERN_EXPERIENCE_SOME", "Tin thực tập có yêu cầu kinh nghiệm.");
   }
   const required = input.skills.filter((s) => s.importance === "REQUIRED").length;
@@ -248,9 +281,9 @@ function scoreInternshipFit(input: JobQualityInput, add: IssueSink) {
 function scoreRisk(input: JobQualityInput, add: IssueSink) {
   const text = [input.title, input.description, input.requirements ?? "", input.benefits ?? ""].join("\n");
 
-  const money = findKeyword(text, QUALITY_KEYWORDS.ASKS_FOR_MONEY, QUALITY_MONEY_NEGATION);
+  const money = findKeyword(text, QUALITY_KEYWORDS.ASKS_FOR_MONEY, { before: QUALITY_MONEY_NEGATION, after: QUALITY_MONEY_PAID_BY_COMPANY });
   if (money) add("ASKS_FOR_MONEY", `Nội dung có dấu hiệu yêu cầu ứng viên nộp tiền ("${money}").`);
-  const offPlatform = findKeyword(text, QUALITY_KEYWORDS.OFF_PLATFORM_CONTACT);
+  const offPlatform = findKeyword(text, QUALITY_KEYWORDS.OFF_PLATFORM_CONTACT, QUALITY_OFF_PLATFORM_WORK);
   if (offPlatform) add("OFF_PLATFORM_CONTACT", `Nội dung mời ứng viên liên hệ qua kênh ngoài nền tảng ("${offPlatform}").`);
   const tooGood = findKeyword(text, QUALITY_KEYWORDS.TOO_GOOD_TO_BE_TRUE);
   if (tooGood) add("TOO_GOOD_TO_BE_TRUE", `Nội dung có lời hứa hẹn quá mức ("${tooGood}").`);
@@ -286,6 +319,22 @@ function scoreCompany(signals: JobQualitySignals, add: IssueSink) {
 
 // ─── Kết quả ──────────────────────────────────────────────────────────────
 
+/** v2 — luật vùng theo mã lỗi đã khớp: tổ hợp từ chối trước, rồi mã cần người xem (theo thứ tự lỗi). */
+function matchBandRules(criteria: readonly JobQualityCriterionResult[]): JobQualityBandRule[] {
+  const codes = criteria.flatMap((c) => c.issues.map((i) => i.code));
+  const has = new Set<JobQualityIssueCode>(codes);
+  const rules: JobQualityBandRule[] = [];
+  for (const combo of QUALITY_REJECT_COMBOS) {
+    if (combo.allOf.every((code) => has.has(code)) && (!combo.anyOf || combo.anyOf.some((code) => has.has(code))))
+      rules.push({ band: "SUGGEST_REJECT", code: combo.code, message: combo.message });
+  }
+  for (const code of has) {
+    const message = QUALITY_REVIEW_CODES[code];
+    if (message) rules.push({ band: "NEEDS_REVIEW", code, message });
+  }
+  return rules;
+}
+
 export function scoreJobPost(input: JobQualityInput, now: Date): JobQualityResult {
   const criteria: JobQualityCriterionResult[] = QUALITY_CRITERIA.map(({ key, label, weight }) => {
     const issues: JobQualityIssue[] = [];
@@ -319,22 +368,30 @@ export function scoreJobPost(input: JobQualityInput, now: Date): JobQualityResul
   const belowFloor = criteria.some((c) => c.score < QUALITY_BANDS.criterionFloor);
   const belowHardFloor = criteria.some((c) => !QUALITY_HARD_FLOOR_EXEMPT.has(c.key) && c.score < QUALITY_BANDS.criterionHardFloor);
 
+  const bandRules = matchBandRules(criteria);
+  const ruleReject = bandRules.some((r) => r.band === "SUGGEST_REJECT");
+
   let band: JobQualityBand;
-  if (score < QUALITY_BANDS.rejectBelow || flags.length > 0 || belowHardFloor) band = "SUGGEST_REJECT";
-  else if (score >= QUALITY_BANDS.approveMin && !belowFloor) band = "SUGGEST_APPROVE";
+  if (score < QUALITY_BANDS.rejectBelow || flags.length > 0 || belowHardFloor || ruleReject) band = "SUGGEST_REJECT";
+  else if (score >= QUALITY_BANDS.approveMin && !belowFloor && bandRules.length === 0) band = "SUGGEST_APPROVE";
   else band = "NEEDS_REVIEW";
 
-  return { score, band, version: QUALITY_SCORE_VERSION, criteria, flags, contentHash: contentHash(input) };
+  return { score, band, version: QUALITY_SCORE_VERSION, criteria, flags, bandRules, contentHash: contentHash(input) };
 }
 
 /**
  * Lý do từ chối tự sinh, cùng dạng chuỗi `RejectJobModal` ghép: `"<lý do chọn sẵn>. <chi tiết>."`.
  * Chỉ lấy lỗi có trong `QUALITY_REJECT_REASON` (không bao giờ có tiêu chí 6). null = không có
- * lỗi nào được phép đưa vào lý do ⇒ Admin phải tự ghi.
+ * lỗi nào được phép đưa vào lý do ⇒ Admin phải tự ghi. v2: câu của tổ hợp từ chối (nếu có) đứng
+ * đầu phần chi tiết; thiếu `bandRules` (điểm v1 đã lưu) ⇒ như không có tổ hợp.
  */
-export function buildRejectReason(result: Pick<JobQualityResult, "criteria">): string | null {
+export function buildRejectReason(
+  result: Pick<JobQualityResult, "criteria"> & { bandRules?: readonly JobQualityBandRule[] },
+): string | null {
   const presets = new Set<string>();
-  const details: string[] = [];
+  const details: string[] = (result.bandRules ?? [])
+    .filter((rule) => rule.band === "SUGGEST_REJECT")
+    .map((rule) => rule.message.replace(/\.$/, ""));
   for (const criterion of result.criteria) {
     for (const issue of criterion.issues) {
       const preset = QUALITY_REJECT_REASON[issue.code];

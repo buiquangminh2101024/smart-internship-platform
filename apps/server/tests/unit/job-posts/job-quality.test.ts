@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildRejectReason, contentHash, foldText, scoreJobPost, type JobQualityInput, type JobQualityResult } from "../../../src/modules/job-posts/job-quality";
-import type { JobQualityIssueCode } from "../../../src/modules/job-posts/job-quality.config";
+import { QUALITY_SCORE_VERSION, type JobQualityIssueCode } from "../../../src/modules/job-posts/job-quality.config";
 
 const NOW = new Date("2026-11-20T03:00:00Z");
 const DAY = 86_400_000;
@@ -69,7 +69,8 @@ test("ví dụ của plan: 93 điểm, đề xuất duyệt", () => {
   assert.equal(r.score, 93);
   assert.equal(r.band, "SUGGEST_APPROVE");
   assert.deepEqual(r.flags, []);
-  assert.equal(r.version, 1);
+  assert.deepEqual(r.bandRules, []);
+  assert.equal(r.version, QUALITY_SCORE_VERSION);
 });
 
 test("cùng tin có 'phí đào tạo': 78 điểm nhưng cờ chặn ⇒ đề xuất từ chối", () => {
@@ -251,14 +252,21 @@ test("tin mẫu: chỉ lương thực tập trên 20 triệu ⇒ cần xem kỹ 
   assert.equal(r.band, "NEEDS_REVIEW");
 });
 
-test("tin mẫu: mời kết bạn Zalo + số điện thoại ⇒ cần xem kỹ (rủi ro dưới sàn), không đề xuất duyệt", () => {
+test("tin mẫu: mời kết bạn Zalo + số điện thoại ⇒ tổ hợp kênh ngoài + liên hệ riêng (v2) ⇒ đề xuất từ chối dù tổng ≥ 80", () => {
   const r = scoreJobPost(
     { ...GOOD_SAMPLE, description: GOOD_SAMPLE.description + " Ứng viên quan tâm kết bạn Zalo 0912 345 678 để được phỏng vấn nhanh." },
     NOW,
   );
   assert.equal(criterion(r, "RISK").score, 45);
   assert.ok(r.score >= 80, `score ${r.score}`);
-  assert.equal(r.band, "NEEDS_REVIEW");
+  assert.equal(r.band, "SUGGEST_REJECT");
+  assert.deepEqual(
+    r.bandRules.map((rule) => [rule.band, rule.code]),
+    [
+      ["SUGGEST_REJECT", "OFF_PLATFORM_WITH_CONTACT"],
+      ["NEEDS_REVIEW", "CONTACT_IN_CONTENT"],
+    ],
+  );
 });
 
 test("tin mẫu: mô tả 1 dòng, thiếu hết các mục ⇒ đề xuất từ chối do điểm sàn cứng, lý do 'Thiếu thông tin'", () => {
@@ -468,14 +476,23 @@ test("tổng điểm làm tròn tới số nguyên gần nhất", () => {
 });
 
 test("mép vùng duyệt: tổng đúng 80, hai tiêu chí đúng 50 ⇒ đề xuất duyệt; tụt 1 điểm ⇒ cần xem kỹ", () => {
-  const edge = { requirements: null, benefits: null, description: letters(149), title: "Thực tập" };
-  const r = scoreJobPost(fromClean(edge), NOW);
+  // v2: không dùng mô tả quá ngắn + không yêu cầu (tổ hợp từ chối); hai tiêu chí 50 là đầy đủ và minh bạch.
+  const edge = {
+    requirements: null,
+    benefits: null,
+    salaryMin: 8_000_000,
+    salaryMax: 5_000_000,
+    address: "HN",
+    expiresAt: new Date(NOW.getTime() + 3 * DAY),
+  };
+  const r = scoreJobPost(fromClean(edge, { companyRetractions: 1 }), NOW);
   assert.equal(criterion(r, "COMPLETENESS").score, 50);
-  assert.equal(criterion(r, "CONTENT").score, 50);
+  assert.equal(criterion(r, "TRANSPARENCY").score, 50);
   assert.equal(r.score, 80);
+  assert.deepEqual(r.bandRules, []);
   assert.equal(r.band, "SUGGEST_APPROVE");
 
-  const below = scoreJobPost(fromClean(edge, { companyOpenReports: 1 }), NOW);
+  const below = scoreJobPost(fromClean(edge, { companyRetractions: 1, companyOpenReports: 1 }), NOW);
   assert.equal(below.score, 79);
   assert.equal(below.band, "NEEDS_REVIEW");
 });
@@ -517,4 +534,118 @@ test("lý do từ chối tự sinh không lấy lỗi của tiêu chí 6 dù cô
   assert.equal(criterion(r, "COMPANY").score, 0);
   assert.equal(buildRejectReason(r), "Thiếu thông tin. Mô tả công việc quá ngắn (149/150 ký tự).");
   assert.equal(buildRejectReason(scoreJobPost(fromClean({}, { companyRetractions: 3 }), NOW)), null);
+});
+
+// ─── v2 — luật vùng theo mã lỗi và ba chỗ bắt nhầm (demo-scenarios/PLAN.md A7) ───
+
+const rulesOf = (r: JobQualityResult) => r.bandRules.map((rule) => [rule.band, rule.code]);
+
+test("v2: mỗi mã cần người xem một mình ⇒ cần xem kỹ dù tổng ≥ 80, kèm luật NEEDS_REVIEW", () => {
+  const cases: Array<[JobQualityIssueCode, Partial<JobQualityInput>]> = [
+    ["TITLE_SHOUTING", { title: "THỰC TẬP SINH MARKETING ĐI LÀM NGAY" }],
+    ["SPAMMY_FORMAT", { title: "Thực tập sinh Backend!!!!" }],
+    ["CONTACT_IN_CONTENT", { benefits: "Phụ cấp, laptop. Gửi CV về tuyendung.abc@gmail.com" }],
+    ["TOO_GOOD_TO_BE_TRUE", { benefits: "Phụ cấp, laptop, thu nhập khủng theo dự án" }],
+    ["INTERN_EXPERIENCE_HIGH", { minExperienceYears: 1.5 }],
+    ["SALARY_RANGE_WIDE", { salaryMin: 2_000_000, salaryMax: 8_000_000 }],
+  ];
+  for (const [code, overrides] of cases) {
+    const r = scoreJobPost(fromClean(overrides), NOW);
+    assert.deepEqual(codes(r), [code], code);
+    assert.ok(r.score >= 80, `${code}: score ${r.score}`);
+    assert.equal(r.band, "NEEDS_REVIEW", code);
+    assert.deepEqual(rulesOf(r), [["NEEDS_REVIEW", code]], code);
+    assert.ok(r.bandRules[0].message.length > 0, code);
+  }
+});
+
+test("v2: mô tả quá ngắn một mình (có yêu cầu) vẫn đề xuất duyệt — chính sách chủ dự án", () => {
+  const r = scoreJobPost(fromClean({ description: letters(110) }), NOW);
+  assert.deepEqual(codes(r), ["DESCRIPTION_TOO_SHORT"]);
+  assert.equal(r.band, "SUGGEST_APPROVE");
+  assert.deepEqual(r.bandRules, []);
+});
+
+test("v2: không phạt theo số mã lỗi — bốn lỗi nhẹ của công ty mới, tổng ≥ 80 ⇒ đề xuất duyệt", () => {
+  const r = scoreJobPost(
+    fromClean({ description: letters(200), majors: [], isNegotiable: true, salaryMin: null, salaryMax: null }, { companyApprovedCount: 0 }),
+    NOW,
+  );
+  assert.deepEqual(codes(r).sort(), ["COMPANY_NO_HISTORY", "DESCRIPTION_SHORT", "NO_MAJOR", "SALARY_NEGOTIABLE"]);
+  assert.ok(r.score >= 80, `score ${r.score}`);
+  assert.equal(r.band, "SUGGEST_APPROVE");
+});
+
+test("v2: tổ hợp THIN_CONTENT (mô tả quá ngắn + không có yêu cầu) ⇒ đề xuất từ chối dù tổng cao, lý do có câu tổ hợp", () => {
+  const r = scoreJobPost(fromClean({ description: letters(149), requirements: null }), NOW);
+  assert.ok(r.score >= 80, `score ${r.score}`);
+  assert.equal(r.band, "SUGGEST_REJECT");
+  assert.deepEqual(r.flags, []);
+  assert.deepEqual(rulesOf(r), [["SUGGEST_REJECT", "THIN_CONTENT"]]);
+  assert.equal(
+    buildRejectReason(r),
+    "Thiếu thông tin. Không đủ thông tin để ứng tuyển: mô tả quá ngắn và không có yêu cầu; chưa có phần yêu cầu ứng viên; mô tả công việc quá ngắn (149/150 ký tự).",
+  );
+  // Không có bandRules (điểm v1 đã lưu) ⇒ lý do như cũ.
+  assert.equal(
+    buildRejectReason({ criteria: r.criteria }),
+    "Thiếu thông tin. Chưa có phần yêu cầu ứng viên; mô tả công việc quá ngắn (149/150 ký tự).",
+  );
+});
+
+test("v2: tổ hợp VAGUE_PROMISE — hứa hẹn quá mức + mô tả ngắn ⇒ đề xuất từ chối; mô tả đủ dài thì chỉ cần xem kỹ", () => {
+  const benefits = "Phụ cấp, laptop, việc nhẹ lương cao";
+  for (const description of [letters(200), letters(120)]) {
+    const r = scoreJobPost(fromClean({ description, benefits }), NOW);
+    assert.equal(r.band, "SUGGEST_REJECT", `mô tả ${description.length}`);
+    assert.deepEqual(rulesOf(r), [
+      ["SUGGEST_REJECT", "VAGUE_PROMISE"],
+      ["NEEDS_REVIEW", "TOO_GOOD_TO_BE_TRUE"],
+    ]);
+  }
+  assert.equal(scoreJobPost(fromClean({ benefits }), NOW).band, "NEEDS_REVIEW");
+});
+
+test("v2: kênh ngoài mà không để số / email ⇒ không dính tổ hợp, vẫn cần xem kỹ (rủi ro dưới sàn)", () => {
+  const r = scoreJobPost(fromClean({ requirements: "Sinh viên năm 3 trở lên. Bạn quan tâm kết bạn Zalo với chị phụ trách để nhận đề bài." }), NOW);
+  assert.deepEqual(codes(r), ["OFF_PLATFORM_CONTACT"]);
+  assert.equal(r.band, "NEEDS_REVIEW");
+  assert.deepEqual(r.bandRules, []);
+});
+
+test("v2: phủ định đứng sau từ khoá đòi tiền ('do công ty chi trả') không bị bắt; 'hoàn lại' và câu khác vẫn bị bắt", () => {
+  assert.equal(has("ASKS_FOR_MONEY", { benefits: "Phụ cấp 3 triệu. Lệ phí thi chứng chỉ kế toán do công ty chi trả toàn bộ." }), false);
+  assert.equal(has("ASKS_FOR_MONEY", { benefits: "Phí đào tạo được doanh nghiệp tài trợ." }), false);
+  assert.equal(has("ASKS_FOR_MONEY", { benefits: "Công ty chi trả lệ phí thi chứng chỉ." }), false);
+  assert.equal(has("ASKS_FOR_MONEY", { benefits: "Thực tập sinh đặt cọc 500.000 đồng tiền đồng phục, hoàn lại sau khi kết thúc." }), true);
+  // Vế "do công ty chi trả" ở câu khác thì không cứu được câu đòi tiền.
+  assert.equal(has("ASKS_FOR_MONEY", { requirements: "Ứng viên nộp phí hồ sơ 200.000 đồng. Chi phí đi lại do công ty chi trả." }), true);
+  // Ứng viên tự chi trả vẫn là đòi tiền.
+  assert.equal(has("ASKS_FOR_MONEY", { requirements: "Lệ phí đăng ký 150.000 đồng do ứng viên tự chi trả." }), true);
+});
+
+test("v2: Zalo OA / inbox fanpage là nội dung công việc không bị bắt; mời ứng viên liên hệ vẫn bị bắt", () => {
+  assert.equal(has("OFF_PLATFORM_CONTACT", { description: letters(300) + " Bạn sẽ vận hành kênh Zalo OA của thương hiệu." }), false);
+  assert.equal(has("OFF_PLATFORM_CONTACT", { description: letters(300) + " Bạn sẽ trả lời inbox fanpage cho thương hiệu." }), false);
+  assert.equal(has("OFF_PLATFORM_CONTACT", { description: letters(300) + " Quản lý Telegram của dự án." }), false);
+  assert.equal(has("OFF_PLATFORM_CONTACT", { description: letters(300) + " Bạn quan tâm inbox trực tiếp cho admin." }), true);
+  assert.equal(has("OFF_PLATFORM_CONTACT", { description: letters(300) + " Liên hệ Zalo để nhận việc." }), true);
+  assert.equal(has("OFF_PLATFORM_CONTACT", { requirements: "Gửi portfolio qua WhatsApp của trưởng nhóm." }), true);
+});
+
+test("v2: mã số thuế không bị coi là số điện thoại; số điện thoại thật bên cạnh vẫn bị bắt", () => {
+  assert.equal(has("CONTACT_IN_CONTENT", { description: letters(300) + " Phòng kế toán (mã số thuế 0101234567) cần thực tập sinh." }), false);
+  assert.equal(has("CONTACT_IN_CONTENT", { description: letters(300) + " MST: 0312 345 678." }), false);
+  assert.equal(has("CONTACT_IN_CONTENT", { description: letters(300) + " Mã số doanh nghiệp 0101234567." }), false);
+  assert.equal(has("CONTACT_IN_CONTENT", { description: letters(300) + " Mã số thuế 0101234567, hotline 0912 345 678." }), true);
+  assert.equal(has("CONTACT_IN_CONTENT", { description: letters(300) + " Hotline 090.123.4567." }), true);
+});
+
+test("v2: câu giải thích INTERN_EXPERIENCE_HIGH tách kinh nghiệm làm việc với số năm dùng kỹ năng", () => {
+  const r = scoreJobPost(fromClean({ minExperienceYears: 2 }), NOW);
+  const issue = criterion(r, "INTERNSHIP_FIT").issues.find((i) => i.code === "INTERN_EXPERIENCE_HIGH");
+  assert.equal(
+    issue?.message,
+    "Tin thực tập yêu cầu 2 năm kinh nghiệm làm việc. Nếu ý là thời gian sử dụng kỹ năng, hãy ghi số năm ở từng kỹ năng.",
+  );
 });

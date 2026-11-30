@@ -17,6 +17,8 @@ type Db = PrismaClient | Prisma.TransactionClient;
 export interface StoredJobQualityBreakdown {
   criteria: JobQualityResult["criteria"];
   flags: JobQualityResult["flags"];
+  /** v2 — luật vùng theo mã lỗi đã khớp; điểm v1 đã lưu không có trường này. */
+  bandRules: JobQualityResult["bandRules"];
   /** Vì sao chấm lần này — trang chi tiết hiện cho Admin biết vì sao điểm đổi. */
   reason: JobQualityScoredReason;
   /** Cờ "gửi lại không sửa": các lần chấm lại tin PENDING giữ nguyên cờ này (xem loader). */
@@ -70,6 +72,7 @@ function toColumns(
   const breakdown: StoredJobQualityBreakdown = {
     criteria: result.criteria,
     flags: result.flags,
+    bandRules: result.bandRules,
     reason: options.reason,
     resubmittedUnchanged: options.resubmittedUnchanged,
   };
