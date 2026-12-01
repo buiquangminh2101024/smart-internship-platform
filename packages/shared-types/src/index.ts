@@ -2529,6 +2529,61 @@ export interface AdminAutomationStatus {
   } | null;
 }
 
+/** Các lượt có nút "Chạy ngay" (AD-34, chỉ bật ở môi trường demo). */
+export type RunNowTask =
+  | "AUTO_OUTREACH"
+  | "LIVE_RESCORE"
+  | "APPLICATION_DAILY"
+  | "STALE_REMINDER"
+  | "JOB_ALERTS"
+  | "MATCH_SCORE_ALL"
+  | "MATCH_SCORE_COMPANY"
+  | "OUTREACH_EXPIRY";
+
+/** Kết quả lần bấm gần nhất của một lượt. `SKIPPED`: lượt do hệ thống đang chạy nên lần bấm không chạy. */
+export interface RunNowLastResult {
+  outcome: "DONE" | "SKIPPED" | "FAILED";
+  /** Câu tóm tắt, ví dụ "Đã chuyển 12 hồ sơ, đóng 3". */
+  summary: string;
+  /** ISO, lúc lượt kết thúc. */
+  finishedAt: string;
+  durationMs: number;
+  /** Tên công ty khi lượt chạy cho một công ty. */
+  companyName: string | null;
+}
+
+export interface RunNowTaskState {
+  task: RunNowTask;
+  label: string;
+  /** Lịch cron tương ứng, để hiện cạnh nút ("mỗi 15 phút", "8h30 hằng ngày"…). */
+  schedule: string;
+  /** Lượt cần chọn công ty (chấm lại một công ty). */
+  needsCompany: boolean;
+  running: boolean;
+  /** Số giây còn phải chờ trước khi bấm lại; 0 khi bấm được. */
+  cooldownSeconds: number;
+  /** Lý do không bấm được ngoài đang chạy / thời gian chờ (vd. môi trường đang gửi email thật); null khi bấm được. */
+  disabledReason: string | null;
+  lastResult: RunNowLastResult | null;
+}
+
+/** GET /admin/automation/run-now — 404 khi `DEMO_RUN_NOW_ENABLED` tắt. */
+export interface RunNowOverview {
+  tasks: RunNowTaskState[];
+  /** Công ty có tin đang hiển thị, cho ô chọn của lượt chấm lại một công ty. */
+  companies: { id: string; name: string }[];
+}
+
+/** POST /admin/automation/run-now/:task — 202, lượt chạy nền. */
+export interface RunNowStartRequest {
+  companyId?: string | undefined;
+}
+
+export interface RunNowStartResponse {
+  task: RunNowTask;
+  startedAt: string;
+}
+
 /**
  * Payload của sự kiện Socket.IO `match-scores:updated` (0.6, AD-27 mục 6): số "Phù hợp" của
  * các tin này vừa đổi; giao diện nhà tuyển dụng làm mới các query đang hiển thị.
@@ -2808,7 +2863,7 @@ export interface JobReportActionRequest {
   reason?: string | undefined;
 }
 /** Nhóm hành động của nhật ký (AD-20); bộ lọc `group` và biểu đồ theo nhóm. */
-export type AuditActionGroup = "JOB_POST" | "COMPANY" | "CATALOG" | "PAYMENT" | "ACCOUNT" | "SECURITY";
+export type AuditActionGroup = "JOB_POST" | "COMPANY" | "CATALOG" | "PAYMENT" | "ACCOUNT" | "SECURITY" | "AUTOMATION";
 
 /** Nhóm của một dòng; `OTHER` khi hành động cũ không xếp được vào nhóm nào. */
 export type AuditActivityGroup = AuditActionGroup | "OTHER";

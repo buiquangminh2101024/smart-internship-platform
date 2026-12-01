@@ -13,6 +13,7 @@ const GROUP_LABELS: Record<AuditActivityGroup, string> = {
   PAYMENT: "Thanh toán",
   ACCOUNT: "Tài khoản",
   SECURITY: "Bảo mật",
+  AUTOMATION: "Lượt tự động",
   OTHER: "Khác",
 };
 

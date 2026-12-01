@@ -18,6 +18,7 @@ import { AdminTrendAndRevenue, UsersByRolePanel } from "@/components/dashboard/a
 import { AdminQueues } from "@/components/dashboard/admin/AdminQueues";
 import { AutomationStatusPanel } from "@/components/dashboard/admin/AutomationStatusPanel";
 import { PlatformMetrics } from "@/components/dashboard/admin/PlatformMetrics";
+import { RunNowPanel } from "@/components/dashboard/admin/RunNowPanel";
 
 let toastIdCounter = 0;
 
@@ -114,6 +115,9 @@ export default function AdminDashboardPage() {
       )}
 
       <AutomationStatusPanel />
+
+      {/* AD-34: chỉ hiện khi server bật DEMO_RUN_NOW_ENABLED. */}
+      <RunNowPanel notify={push} />
 
       <AdminTrendAndRevenue analytics={analytics} range={range} onRangeChange={setRange} />
 

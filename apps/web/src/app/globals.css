@@ -132,7 +132,7 @@
   --color-text-subtle: #8c959f;
 
   /*
-   * 6 màu nhóm hành động của trang Nhật ký hoạt động (QF1,
+   * 7 màu nhóm hành động của trang Nhật ký hoạt động (QF1,
    * docs/05-frontend/phases/admin-audit-log/PLAN.md). Chỉ dùng trong
    * `components/admin/activity/`; thứ tự này đã qua validate_palette.js trên nền
    * trắng (3 màu có tương phản < 3:1 ⇒ luôn kèm nhãn, icon và dạng bảng).
@@ -143,6 +143,8 @@
   --color-audit-payment: #eda100;
   --color-audit-account: #e87ba4;
   --color-audit-security: #6250d6;
+  /* AD-34: nhóm "Lượt tự động" (chỉ có ở môi trường demo), xám xanh tách khỏi 6 màu trên. */
+  --color-audit-automation: #4b6478;
 
   /*
    * Chữ số của dashboard (`font-num`): JetBrains Mono (v3), lùi về mono hệ

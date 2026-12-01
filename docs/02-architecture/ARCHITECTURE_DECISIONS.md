@@ -1365,3 +1365,34 @@ Phần xoá phiên khi chat hết hạn của chatbot (`lib/support-chat-stream.
 - `components/layout/*` (ba shell, `SideNav`, `MobileNavDrawer`, `PortalTopbar`).
 - Các trang marketing, auth, admin.
 - `docs/template_ui/readme.md` được ghi chú lại phần màu, hình khối và motion cho khớp.
+
+## AD-34 — Nút "Chạy ngay" cho các lượt tự động: endpoint vận hành chỉ bật ở môi trường demo, gọi đúng hàm của cron, ghi audit nhóm riêng
+
+**Ngày:** 2026-12-01 · **Phase liên quan:** demo-scenarios phần B (`docs/06-backend/demo-scenarios/PLAN.md`, quyết định D1–D5, Q1, Q4).
+
+> **Trạng thái: ĐÃ CHỐT (chủ dự án 2026-11-30), đang triển khai.**
+
+**Bối cảnh:** giáo viên hướng dẫn muốn xem các tính năng tự động (tự mời, tự chuyển "Đang xem xét", tự đóng, nhắc hồ sơ chờ lâu, job alert, chấm lại bảng điểm) chạy ngay trong buổi demo. Các lượt này chỉ chạy theo cron (15 phút, 8h, 8h30, 3h30, mỗi giờ). Script chạy tay có sẵn nhưng chạy ở process riêng: không đẩy realtime, không dùng chung khoá chống chạy chồng với cron, và phải gõ lệnh giữa buổi demo.
+
+**Quyết định:**
+
+1. **Module riêng `apps/server/src/modules/automation-run-now/`**, không sửa hàm cron nào:
+   - `run-now.tasks.ts`: bảng lượt, mỗi dòng gồm khoá, nhãn và hàm gọi tới đúng hàm cron đang có (`runAutoOutreachCycle`, `liveRescoreService.drain`, `applicationAutomationService.runDaily` / `runWeeklyReminder`, `jobAlertService.runDaily`, `runMatchScoreNightly`, `matchScoreService.rescoreAll({ companyId })`, `runCandidateOutreachExpirySweep`). Hàm trả kết quả tóm tắt một câu, hoặc báo "lượt khác đang chạy" khi hàm cron trả `LOCKED` / `BUSY`.
+   - `run-now.service.ts`: kiểm công tắc → kiểm "đang chạy" → giữ thời gian chờ → chạy nền → ghi audit → lưu kết quả lần gần nhất.
+   - `run-now.routes.ts`: hai route, đăng ký qua composition root như các module khác.
+2. **Công tắc `DEMO_RUN_NOW_ENABLED`** (mặc định `false`): tắt thì cả hai route trả 404, giao diện không hiện khối. **Thời gian chờ `DEMO_RUN_NOW_COOLDOWN_SECONDS`** (mặc định 60) theo từng lượt, khoá Redis `SET NX EX`. Lượt email gộp chỉ chạy được khi `DEV_SKIP_EMAIL_SENDING=true`.
+3. **Chạy nền, không giữ request:** `POST` trả **202** ngay khi lượt bắt đầu; giao diện đọc `GET` (hỏi lại vài giây một lần khi có lượt đang chạy) để thấy trạng thái và kết quả. Lý do: chấm lại toàn bộ bảng điểm mất khoảng 5 phút, vượt thời gian chờ của gateway. (Bản plan ghi "trả 202 kèm kết quả khi chạy xong"; đổi thành chạy nền vì lý do trên.)
+   - Đang chạy (cờ trong process, theo lượt) ⇒ **409**. Còn trong thời gian chờ ⇒ **429** kèm số giây còn lại.
+   - Hàm cron trả "lượt khác đang chạy" (cron đang chạy cùng lúc) ⇒ lượt coi như không chạy: nhả thời gian chờ, không ghi audit, kết quả ghi "Bỏ qua".
+   - Kết quả lần gần nhất lưu Redis theo lượt (7 ngày), để tải lại trang vẫn thấy.
+4. **Audit `AUTOMATION_RUN_NOW`**, `entityType` `Automation`, `entityId` là khoá lượt, nhóm mới **`AUTOMATION`** ("Lượt tự động") trong `AUDIT_ACTION_GROUPS`. Metadata: `companyId` (nếu có), `result` (câu tóm tắt), `durationMs`, `ok`. Chỉ ghi khi lượt thật sự chạy, kể cả khi lượt lỗi (`ok: false`); không ghi khi bị chặn bởi công tắc, thời gian chờ, đang chạy hay lượt khác đang chạy. Nhóm thứ 7 cần token màu thứ 7 `--color-audit-automation` (xám xanh, chỉ dùng ở trang nhật ký, luôn kèm icon và nhãn như ba màu tương phản thấp).
+5. **Giao diện:** khối "Chạy ngay (môi trường demo)" nằm dưới thẻ "Hệ thống tự động" của dashboard Admin. Mỗi lượt một nút, có hộp xác nhận; lượt chấm lại một công ty có ô chọn công ty (danh sách công ty có tin đang hiển thị, trả kèm `GET`).
+
+**Hệ quả:**
+
+- Nút chạy trong process server nên dùng chung các cờ / khoá chống chạy chồng của cron (tất cả service đăng ký singleton) và đẩy realtime như cron thật.
+- Thêm lượt mới chỉ cần một dòng trong bảng lượt; bỏ audit chỉ cần xoá một lời gọi trong service.
+- Bản chạy thật để công tắc tắt nên gần như không có dòng audit nhóm mới; giá trị chủ yếu ở môi trường demo (xem lợi hại ở Q1 của plan).
+- Cờ "đang chạy" nằm trong bộ nhớ: khởi động lại server giữa lượt thì lượt mất, cờ tự hết; thời gian chờ ở Redis vẫn còn tới hết hạn.
+
+**Ảnh hưởng:** `packages/shared-types` (nhóm audit, kiểu API), `audit-log.actions.ts`, `audit-log.dto.ts`, `audit-log.service.ts` (thứ tự nhóm), `shared/config/env.ts`, `.env.example`, `main.ts`; web: `lib/audit-activity.ts`, `ActivityLegendDialog.tsx`, `globals.css` (token), `AutomationStatusPanel` / khối mới trên dashboard Admin.

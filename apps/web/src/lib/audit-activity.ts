@@ -22,6 +22,7 @@ export const AUDIT_GROUPS: readonly AuditActionGroup[] = [
   "PAYMENT",
   "ACCOUNT",
   "SECURITY",
+  "AUTOMATION",
 ];
 
 export interface GroupMeta {
@@ -33,7 +34,7 @@ export interface GroupMeta {
   color: string;
 }
 
-// QF1: 6 token `--color-audit-*`, đúng thứ tự đã qua validate_palette.js.
+// QF1: 6 token `--color-audit-*`, đúng thứ tự đã qua validate_palette.js; token thứ 7 (AD-34) là xám xanh.
 export const GROUP_META: Record<AuditActivityGroup, GroupMeta> = {
   JOB_POST: { label: "Tin tuyển dụng", icon: "clipboard-check", swatch: "bg-audit-job", color: "var(--color-audit-job)" },
   COMPANY: { label: "Công ty", icon: "building-2", swatch: "bg-audit-company", color: "var(--color-audit-company)" },
@@ -41,6 +42,12 @@ export const GROUP_META: Record<AuditActivityGroup, GroupMeta> = {
   PAYMENT: { label: "Thanh toán", icon: "credit-card", swatch: "bg-audit-payment", color: "var(--color-audit-payment)" },
   ACCOUNT: { label: "Tài khoản", icon: "user-round", swatch: "bg-audit-account", color: "var(--color-audit-account)" },
   SECURITY: { label: "Bảo mật", icon: "shield-alert", swatch: "bg-audit-security", color: "var(--color-audit-security)" },
+  AUTOMATION: {
+    label: "Lượt tự động",
+    icon: "play",
+    swatch: "bg-audit-automation",
+    color: "var(--color-audit-automation)",
+  },
   OTHER: { label: "Khác", icon: "history", swatch: "bg-text-subtle", color: "var(--color-text-subtle)" },
 };
 
@@ -76,6 +83,8 @@ export const ACTION_META: Record<string, { label: string; group: AuditActionGrou
   AUTH_LOGIN_FAILED_REPEATED: { label: "Đăng nhập sai nhiều lần", group: "SECURITY" },
   AUTH_PASSWORD_RESET: { label: "Đặt lại mật khẩu", group: "SECURITY" },
   AUTH_GOOGLE_LINKED: { label: "Liên kết Google", group: "SECURITY" },
+  // AD-34 — Admin bấm "Chạy ngay" một lượt tự động (chỉ môi trường demo).
+  AUTOMATION_RUN_NOW: { label: "Chạy ngay lượt tự động", group: "AUTOMATION" },
 };
 
 export const FAILED_LOGIN_ACTION = "AUTH_LOGIN_FAILED_REPEATED";
@@ -122,6 +131,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   University: "Trường",
   Major: "Ngành",
   JobReport: "Báo cáo vi phạm",
+  Automation: "Lượt tự động",
 };
 
 /** Thứ Hai … Chủ Nhật, chỉ số `dow - 1` (1 = Thứ Hai, như API). */

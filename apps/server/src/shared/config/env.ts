@@ -164,6 +164,14 @@ const baseSchema = z.object({
   // số ngày này được cron 03:00 chuyển sang bảng lưu trữ (không xoá). Nhỏ nhất 30 để
   // một lỗi cấu hình không chuyển hết nhật ký mới; sai thì server không khởi động.
   AUDIT_RETENTION_DAYS: z.coerce.number().int().min(30, "AUDIT_RETENTION_DAYS must be at least 30").default(365),
+
+  // Nút "Chạy ngay" cho các lượt tự động (AD-34): chỉ bật ở môi trường demo. Tắt thì API
+  // trả 404 và giao diện không hiện khối. Thời gian chờ giữa hai lần bấm cùng một lượt.
+  DEMO_RUN_NOW_ENABLED: z.preprocess(
+    (value) => (typeof value === "string" ? value === "true" : value),
+    z.boolean().default(false),
+  ),
+  DEMO_RUN_NOW_COOLDOWN_SECONDS: z.coerce.number().int().min(0).default(60),
 });
 
 // Resend/Google chỉ optional khi OTP_HARDCODE=true hoặc DEV_SKIP_EMAIL_SENDING=true

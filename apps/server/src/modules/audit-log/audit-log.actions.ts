@@ -40,6 +40,8 @@ export const AUDIT_ACTIONS = [
   "AUTH_LOGIN_FAILED_REPEATED",
   "AUTH_PASSWORD_RESET",
   "AUTH_GOOGLE_LINKED",
+  // Nút "Chạy ngay" ở môi trường demo (AD-34)
+  "AUTOMATION_RUN_NOW",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -52,7 +54,9 @@ export type AuditEntityType =
   | "Major"
   | "Subscription"
   | "User"
-  | "JobReport";
+  | "JobReport"
+  // AD-34: entityId là khoá lượt (`RunNowTask`), không phải id trong DB.
+  | "Automation";
 
 /**
  * Nhóm hành động (L1): bộ lọc và biểu đồ làm việc theo nhóm. Mỗi action thuộc
@@ -94,6 +98,8 @@ export const AUDIT_ACTION_GROUPS: Record<AuditActionGroup, readonly AuditAction[
     "USER_PASSWORD_RESET_GUIDE_SENT",
   ],
   SECURITY: ["AUTH_LOGIN_SUCCEEDED", "AUTH_LOGIN_FAILED_REPEATED", "AUTH_PASSWORD_RESET", "AUTH_GOOGLE_LINKED"],
+  // Nhóm thứ 7 (AD-34): lượt tự động không hợp nhóm cũ nào.
+  AUTOMATION: ["AUTOMATION_RUN_NOW"],
 };
 
 const GROUP_BY_ACTION = new Map<string, AuditActionGroup>(
@@ -112,6 +118,7 @@ const GROUP_BY_ENTITY_TYPE: Record<string, AuditActionGroup> = {
   Subscription: "PAYMENT",
   User: "ACCOUNT",
   JobReport: "JOB_POST",
+  Automation: "AUTOMATION",
 };
 
 export function isAuditAction(action: string): action is AuditAction {

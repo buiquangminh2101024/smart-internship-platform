@@ -211,7 +211,7 @@ const RAW_TODAY = [
   row("2026-10-18T03:00:00Z", "USER_SUSPENDED"),
 ];
 
-test("chọn nhóm Bảo mật: byGroup vẫn đủ 6 nhóm, byDay chỉ còn Bảo mật; mặc định 30 ngày", async () => {
+test("chọn nhóm Bảo mật: byGroup vẫn đủ 7 nhóm, byDay chỉ còn Bảo mật; mặc định 30 ngày", async () => {
   const { service, calls } = statsService({ latest: null, rawRows: RAW_TODAY });
   const stats = await service.getStats(activityStatsQuerySchema.parse({ group: "SECURITY" }), NOW);
 
@@ -228,6 +228,7 @@ test("chọn nhóm Bảo mật: byGroup vẫn đủ 6 nhóm, byDay chỉ còn B�
       ["PAYMENT", 0],
       ["ACCOUNT", 1],
       ["SECURITY", 2],
+      ["AUTOMATION", 0],
     ],
   );
   assert.deepEqual(

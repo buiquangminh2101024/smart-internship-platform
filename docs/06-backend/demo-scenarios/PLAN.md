@@ -2,7 +2,7 @@
 
 Theo nhận xét của giáo viên hướng dẫn ở buổi demo 30/11/2026. Phần lớn là **script dữ liệu** trong `apps/server/scripts/`, cộng một chức năng nhỏ cho Admin (nút "Chạy ngay", phần B). **Không** đổi schema.
 
-**Trạng thái: ĐÃ LẬP KẾ HOẠCH (2026-11-30), đã chốt Q1–Q5 (2026-11-30), xong B0 (2026-11-30, xem "Kết quả B0"). Script `prepare-demo.ts`: A1, A2, A4, A6 đã chạy thật trên Neon (2026-11-30, bảng sẵn sàng đạt). A3 xong, đã sinh `report-matching.md`. A5 đã gửi thật 81/81 tin (2026-11-30), đã sinh `report-quality.md`: đúng vùng 58/81, bắt đủ mã 81/81; chủ dự án chốt **sửa bộ chấm** (2026-11-30), kế hoạch ở mục A7 đã chốt Q1–Q4; đã viết đợt `HOLDOUT` 20 tin, chờ rà nhãn.**
+**Trạng thái: ĐÃ LẬP KẾ HOẠCH (2026-11-30), đã chốt Q1–Q5 (2026-11-30), xong B0 (2026-11-30, xem "Kết quả B0"). Script `prepare-demo.ts`: A1, A2, A4, A6 đã chạy thật trên Neon (2026-11-30, bảng sẵn sàng đạt). A3 xong, đã sinh `report-matching.md`. A5 đã gửi thật 81/81 tin (2026-11-30), đã sinh `report-quality.md`: đúng vùng 58/81, bắt đủ mã 81/81; chủ dự án chốt **sửa bộ chấm** (2026-11-30), bộ chấm v2 (A7) và v3 (A8) đã xong, xem "Kết quả A7", "Kết quả A8". Phần B (bước 4 của Phần 3) đã code xong 2026-12-01 (AD-34), chờ chủ dự án bật `DEMO_RUN_NOW_ENABLED=true` và thử qua gateway 8080. Bước 5–7 (kịch bản demo, kiểm tổng, tài liệu) chưa làm.**
 
 Liên quan: `docs/06-backend/large-demo-data/PLAN.md` (0.1, bộ dữ liệu lớn đang dùng), `docs/06-backend/live-rescore/PLAN.md` (0.6, `simulate-inflow`), `docs/06-backend/job-quality-moderation/PLAN.md` (AD-29). Luật "hệ thống tự duyệt tin theo điểm" **không** làm ở đây, đã ghi vào `FEATURE_BACKLOG.md` mục 2 để làm sau.
 
@@ -422,6 +422,8 @@ Tin thực tập ghi 2 năm kinh nghiệm làm việc thì phần lớn sinh vi�
 Cuối mỗi lần chạy, script in **bảng sẵn sàng**: từng kịch bản đạt hay chưa, kèm lý do. Ví dụ "Mây Xanh còn 12 lượt tự mời hôm nay", hay "tin X có 23 ứng viên ≥ 80". Có mục nào chưa đạt thì in cách sửa.
 
 ## Phần B — Nút "Chạy ngay" cho Admin (chỉ bật ở môi trường demo)
+
+> **Trạng thái: ĐÃ CODE (2026-12-01), chờ thử trên máy chủ dự án.** Quyết định kiến trúc ghi ở AD-34. Khác plan một chỗ: `POST` trả 202 **ngay khi lượt bắt đầu**, lượt chạy nền; giao diện hỏi lại `GET` mỗi 3 giây khi có lượt đang chạy hoặc đang chờ để thấy kết quả. Lý do: chấm lại toàn bộ bảng điểm mất khoảng 5 phút, vượt thời gian chờ của gateway. Thêm: lượt email gộp bị chặn trả 403 (`RUN_NOW_BLOCKED`); khi hàm cron báo lượt khác đang chạy thì lần bấm ghi "Bỏ qua", nhả thời gian chờ và không ghi audit. Khối nằm ngay dưới thẻ "Hệ thống tự động" (component riêng `RunNowPanel`, không sửa `AutomationStatusPanel`). Nhóm audit mới `AUTOMATION` ("Lượt tự động") có token màu thứ 7 `--color-audit-automation`. Test: `tests/unit/automation-run-now/run-now.test.ts` (11 ca), server 936/936.
 
 ### Quyết định đã chốt (chủ dự án, 2026-11-30)
 

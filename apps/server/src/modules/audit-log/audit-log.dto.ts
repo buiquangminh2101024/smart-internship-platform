@@ -41,7 +41,7 @@ function csvList<T extends string>(values: readonly [T, ...T[]], name: string, m
 const filterShape = {
   // Tham số cũ của dashboard (D14); không gửi thì là "all".
   actor: z.enum(["admin", "all"]).optional(),
-  group: csvList(["JOB_POST", "COMPANY", "CATALOG", "PAYMENT", "ACCOUNT", "SECURITY"], "group", 6).optional(),
+  group: csvList(["JOB_POST", "COMPANY", "CATALOG", "PAYMENT", "ACCOUNT", "SECURITY", "AUTOMATION"], "group", 7).optional(),
   action: csvList(AUDIT_ACTIONS, "action", 10).optional(),
   resubmit: flag.optional(),
   actorRole: csvList(["ADMIN", "EMPLOYER", "CANDIDATE", "SYSTEM"], "actorRole", 4).optional(),
