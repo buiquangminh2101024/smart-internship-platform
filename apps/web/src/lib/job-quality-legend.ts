@@ -8,7 +8,7 @@ import type { JobQualityBand, JobQualityCriterionKey, JobQualityScoredReason } f
  */
 
 /** Phiên bản bộ chấm mà nội dung dưới đây mô tả. */
-export const QUALITY_LEGEND_VERSION = 2;
+export const QUALITY_LEGEND_VERSION = 3;
 
 export const QUALITY_CRITERIA_LEGEND: { key: JobQualityCriterionKey; label: string; weight: number; summary: string }[] = [
   {

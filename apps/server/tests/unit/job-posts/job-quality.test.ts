@@ -649,3 +649,31 @@ test("v2: câu giải thích INTERN_EXPERIENCE_HIGH tách kinh nghiệm làm vi�
     "Tin thực tập yêu cầu 2 năm kinh nghiệm làm việc. Nếu ý là thời gian sử dụng kỹ năng, hãy ghi số năm ở từng kỹ năng.",
   );
 });
+
+test("v3: 'ký quỹ' là đòi tiền; 'hỗ trợ đặt cọc phòng trọ' là quyền lợi", () => {
+  assert.equal(has("ASKS_FOR_MONEY", { requirements: "Ứng viên ký quỹ 1.000.000 đồng để được cấp tài khoản và thiết bị làm việc." }), true);
+  assert.equal(has("ASKS_FOR_MONEY", { benefits: "Phụ cấp 4–6 triệu đồng/tháng. Hỗ trợ đặt cọc phòng trọ tháng đầu cho thực tập sinh ở tỉnh xa." }), false);
+  // "hỗ trợ" ở câu trước không cứu được câu đòi tiền.
+  assert.equal(has("ASKS_FOR_MONEY", { requirements: "Có người hỗ trợ. Thực tập sinh đặt cọc 500.000 đồng." }), true);
+});
+
+test("v3: kiểu lừa làm nhiệm vụ nhận hoa hồng; mô tả ngắn ⇒ tổ hợp VAGUE_PROMISE", () => {
+  const description =
+    "Làm việc online trên điện thoại, mỗi ngày vài nhiệm vụ đơn giản như thả tim, đánh giá sản phẩm và nhận hoa hồng ngay sau mỗi nhiệm vụ. Không cần kinh nghiệm, ai cũng làm được.";
+  const r = scoreJobPost(fromClean({ description }), NOW);
+  assert.ok(codes(r).includes("TOO_GOOD_TO_BE_TRUE"));
+  assert.equal(r.band, "SUGGEST_REJECT");
+  assert.equal(has("TOO_GOOD_TO_BE_TRUE", { description: letters(300) + " Nhận đơn hàng ảo, làm nhiệm vụ để nhận thưởng." }), true);
+  // Tin kinh doanh thật trên Neon: hoa hồng theo doanh số, không giới hạn mức thưởng.
+  assert.equal(has("TOO_GOOD_TO_BE_TRUE", { benefits: "Phụ cấp 3 triệu. Hoa hồng theo doanh số, không giới hạn mức thưởng." }), false);
+});
+
+test("v3: Facebook / Messenger cá nhân là kênh ngoài; Facebook Ads, Messenger cho thương hiệu, inbox của khách là công việc", () => {
+  assert.equal(has("OFF_PLATFORM_CONTACT", { requirements: "Gửi portfolio qua Facebook cá nhân của trưởng nhóm để được phỏng vấn." }), true);
+  assert.equal(has("OFF_PLATFORM_CONTACT", { requirements: "Sinh viên năm 3 trở lên, nhắn qua Messenger để hẹn lịch." }), true);
+  assert.equal(has("OFF_PLATFORM_CONTACT", { description: letters(300) + " Lên chiến dịch Facebook Ads và TikTok Ads cho thương hiệu thời trang." }), false);
+  assert.equal(has("OFF_PLATFORM_CONTACT", { description: letters(300) + " Viết kịch bản tin nhắn trên Zalo OA và Messenger cho các thương hiệu." }), false);
+  assert.equal(has("OFF_PLATFORM_CONTACT", { description: letters(300) + " Bạn sẽ phản hồi tin nhắn inbox của khách trên sàn Shopee." }), false);
+  // Không đổi hành vi v2: mời ứng viên inbox vẫn bị bắt.
+  assert.equal(has("OFF_PLATFORM_CONTACT", { description: letters(300) + " Bạn quan tâm inbox trực tiếp cho admin." }), true);
+});

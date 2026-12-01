@@ -115,6 +115,12 @@ So khớp từ khoá trên tiêu đề, mô tả, yêu cầu, quyền lợi **sa
 - *Kênh ngoài là nội dung công việc:* bỏ qua lần khớp từ khoá kênh ngoài khi ngay trước nó là "trả lời / vận hành / quản lý / kênh / xử lý", hoặc ngay sau nó là "OA / official account / fanpage / của khách hàng" ("vận hành kênh Zalo OA", "trả lời inbox fanpage"). "Kết bạn Zalo với chị…", "inbox trực tiếp cho admin" vẫn bị bắt.
 - *Mã số thuế không phải số điện thoại* (`CONTACT_IN_CONTENT`): bỏ dãy số đứng sau "mã số thuế / MST / mã số doanh nghiệp" trước khi dò số điện thoại.
 
+**Từ khoá và ngoại lệ thêm ở v3 (2026-12-01).** Sửa 6 ca lệch của đợt kiểm tra 1 (A8 của `docs/06-backend/demo-scenarios/PLAN.md`):
+
+- *Đòi tiền:* thêm "ký quỹ". Phủ định đứng trước nhận cả "hỗ trợ + từ khoá", không cần chữ "công ty" ("Hỗ trợ đặt cọc phòng trọ tháng đầu").
+- *Dụ dỗ:* thêm "làm nhiệm vụ", "thả tim", "đơn hàng ảo" (kiểu lừa làm nhiệm vụ nhận hoa hồng). **Không** thêm "hoa hồng" hay "không giới hạn" đứng một mình: tin kinh doanh thật hay ghi "hoa hồng theo doanh số, không giới hạn mức thưởng".
+- *Kênh ngoài:* thêm "Facebook cá nhân", "qua Facebook", "Messenger cá nhân", "qua Messenger". **Không** thêm "Facebook" hay "Messenger" đứng một mình (Facebook Ads, chatbot Messenger là nội dung công việc). Ngoại lệ "nội dung công việc" nhận thêm "phản hồi / tin nhắn" đứng trước và "của khách" đứng sau ("phản hồi tin nhắn inbox của khách trên sàn").
+
 **Mã băm nội dung:** SHA-256 của tiêu đề, mô tả, yêu cầu, quyền lợi, lương, loại tin, thành phố, ngành, địa chỉ, kinh nghiệm, danh sách kỹ năng (id + mức) và ngành phù hợp (id + mức), xếp theo thứ tự cố định. Mã được lưu vào cột riêng `submittedContentHash`, **chỉ ghi lúc gửi duyệt**. Lần chấm lại (nút của Admin, sự kiện công ty, sửa tin đang hiển thị) không ghi cột này. Nếu dùng chung cột với lần chấm gần nhất thì sẽ sai: Admin bấm "Chấm lại" một tin nháp vừa được NTD sửa sau khi bị từ chối, mã bị ghi đè bằng nội dung mới, và lần gửi lại bị tính nhầm là "không sửa gì". Khi NTD gửi lại, so mã mới với `submittedContentHash`, và chỉ trừ khi thao tác kiểm duyệt gần nhất là `REJECTED`.
 
 ### Tiêu chí 6 — Uy tín công ty (10%)

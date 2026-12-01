@@ -160,7 +160,7 @@ Ngưỡng 80 (`autoOutreachMinScore`) là lựa chọn của chủ dự án ở 
 
 ### A7 — Sửa bộ chấm chất lượng tin (v2, theo báo cáo A5)
 
-> **Trạng thái: ĐÃ CHỐT Q1–Q4 (2026-11-30).** Chủ dự án chốt hướng "sửa bộ chấm" sau khi xem `report-quality.md`, rồi chốt bốn câu hỏi bên dưới. Chủ dự án đã rà nhãn đợt `HOLDOUT` (bước 1). **Bước 2–4 đã làm (2026-11-30):** tài liệu, bộ chấm v2, `bandRules` trên thẻ điểm; test server 922/922, type-check và lint web sạch. **Bước 5 chờ server:** backend tắt lúc chạy (gateway 8080 trả 502), dry-run đọc đủ 101 tin.
+> **Trạng thái: ĐÃ CHỐT Q1–Q4 (2026-11-30).** Chủ dự án chốt hướng "sửa bộ chấm" sau khi xem `report-quality.md`, rồi chốt bốn câu hỏi bên dưới. Chủ dự án đã rà nhãn đợt `HOLDOUT` (bước 1). **Bước 2–4 đã làm (2026-11-30):** tài liệu, bộ chấm v2, `bandRules` trên thẻ điểm; test server 922/922, type-check và lint web sạch. **Bước 5–7 đã làm (2026-11-30):** gửi lại 101 tin, chấm lại 396 tin cũ trên Neon, báo cáo tách hai đợt. Kết quả ở mục "Kết quả A7" cuối phần này.
 
 **Chẩn đoán.** Bộ chấm v1 bắt đủ mã lỗi ở 81/81 tin, nên phần phát hiện đúng. Chỗ lệch nằm ở bước đổi mã lỗi thành vùng:
 - Mỗi tiêu chí bắt đầu từ 100 và có trọng số 10–25. Một lỗi mềm trừ 10–25 điểm của *một tiêu chí*, nên tổng chỉ giảm 2–5 điểm.
@@ -339,9 +339,83 @@ Tin thực tập ghi 2 năm kinh nghiệm làm việc thì phần lớn sinh vi�
 2. Cập nhật AD-29 và plan `job-quality-moderation`. **Xong.**
 3. Sửa `job-quality.config.ts` và `job-quality.ts` (thay đổi 1–4), tăng phiên bản, viết test đơn vị. **Xong:** `QUALITY_SCORE_VERSION` = 2, 10 test v2 mới, sửa 4 test cũ lệch theo luật mới (Zalo + số điện thoại nay là tổ hợp từ chối; ca mép vùng duyệt đổi sang đầy đủ + minh bạch vì mô tả quá ngắn + không yêu cầu nay là tổ hợp).
 4. Thay đổi 5: thêm `bandRules` vào kết quả, DTO, `JobQualityCard`, `buildRejectReason`. **Xong:** thêm cả hộp "Cách tính điểm" (v2).
-5. Gửi đợt `HOLDOUT` qua API: `--only quality` xoá và gửi lại cả 101 tin, nên tin A5 cũng được chấm bằng v2. **Chờ chủ dự án bật lại server** (phải khởi động lại sau khi sửa code để chạy bộ chấm v2).
-6. Chấm lại tin A5 và tin cũ bằng `score-job-quality` (dry-run rồi chạy thật).
-7. Chạy `--report` và ghi kết quả.
+5. Gửi đợt `HOLDOUT` qua API: `--only quality` xoá và gửi lại cả 101 tin, nên tin A5 cũng được chấm bằng v2. **Xong:** 101/101 tin có điểm v2.
+6. Chấm lại tin A5 và tin cũ bằng `score-job-quality` (dry-run rồi chạy thật). **Xong:** `--all --outdated` ghi 396 tin (gồm 7 tin kịch bản A2/A4 đăng thẳng chưa có điểm): duyệt 383, cần xem kỹ 11, từ chối 2, không tin nào có cờ chặn. Chỉ ghi cột điểm, không đổi trạng thái tin.
+7. Chạy `--report` và ghi kết quả. **Xong:** báo cáo tách "bộ dùng để chỉnh luật" / "đợt kiểm tra riêng", có mục "Nhãn đã đổi" và cột luật vùng.
+
+#### Kết quả A7 (2026-11-30, `report-quality.md`, bộ chấm v2)
+
+| Tập ca | Số tin | Đúng vùng | Bắt đủ mã | Duyệt đúng | Tin đáng từ chối lọt vào vùng duyệt |
+|---|---|---|---|---|---|
+| Bộ dùng để chỉnh luật | 81 | 81/81 (100%) | 81/81 | 48/48 | 0 |
+| **Đợt kiểm tra riêng** | 20 | **14/20 (70%)** | 17/20 | 7/11 (64%) | 2 |
+
+- 81/81 ở bộ chỉnh luật là con số **đã nhìn đề**, không dùng để nói bộ chấm tốt. Số để trình bày là đợt kiểm tra riêng: 14/20.
+- Sáu ca lệch của đợt kiểm tra riêng, không sửa luật theo (ghi là giới hạn đã biết):
+  - **Thiếu từ khoá (4 ca).** Tin dùng cách nói không có trong danh sách nên không bắt được mã nào, điểm 97–100:
+    - H05 "ký quỹ" (đòi tiền, chỉ khác chữ với "đặt cọc");
+    - H15 "làm nhiệm vụ nhận hoa hồng" (kiểu lừa không có việc thật);
+    - H09 kéo ứng viên sang mạng xã hội cá nhân;
+    - H14 "thu nhập không giới hạn".
+    H05 và H15 là hai tin đáng từ chối lọt vào vùng duyệt.
+  - **Bắt nhầm theo ngữ cảnh (2 ca):**
+    - H08: công ty *hỗ trợ* tiền đặt cọc phòng trọ (quyền lợi) bị coi là đòi tiền ⇒ đề xuất từ chối;
+    - H13: "inbox" của khách trên sàn TMĐT bị coi là kênh ngoài ⇒ cần xem kỹ.
+- Giới hạn của cách dò bằng từ khoá: bắt tốt cách nói đã biết, nhưng cách nói mới thì lọt. Vì vậy chưa nên cho hệ thống **tự duyệt** chỉ dựa vào vùng "Đề xuất duyệt". Nếu làm tự duyệt thì cần thêm điều kiện, ví dụ công ty đã có lịch sử tốt; cần chủ dự án chốt riêng.
+- Trên Neon sau khi chấm lại: 383/396 tin cũ ở vùng duyệt. Trong 11 tin "cần xem kỹ": 9 tin demo lớn có tổng 74–76 điểm (công ty có báo cáo mở và tỉ lệ bị từ chối cao, không do luật vùng); 2 tin đã hết hạn bị luật `INTERN_EXPERIENCE_HIGH` hạ vùng. 2 tin "từ chối" là tin đã hết hạn, mô tả quá ngắn và không có yêu cầu (tổ hợp `THIN_CONTENT`).
+
+### A8 — Bộ chấm v3: sửa 6 ca lệch của đợt kiểm tra 1, đo bằng đợt kiểm tra 2
+
+> **Trạng thái: XONG (2026-12-01).** Đợt kiểm tra 2: v3 đúng 11/20, xem "Kết quả A8". Chủ dự án xem 6 ca lệch ở A7 và thấy đều là lỗi dễ sửa, không đáng để lại. Mình đối chiếu trước khi sửa (2026-12-01):
+> - Cảnh báo của công an và TopCV: "ký quỹ" nằm cùng nhóm với "đặt cọc"; "làm nhiệm vụ nhận hoa hồng" (thả tim, đơn hàng ảo) là kiểu lừa tuyển dụng phổ biến nhất. Tin CSKH thật hay ghi "trả lời inbox, fanpage".
+> - 389 tin trên Neon: "hoa hồng" (25 tin), "không giới hạn" (25 tin), "Facebook" (14 tin, đều là "Facebook Ads") đều là tin bình thường. Vì vậy **không** thêm các từ này đứng một mình. "Ký quỹ", "thả tim", "Facebook cá nhân" có 0 tin.
+
+**Thay đổi (tăng `QUALITY_SCORE_VERSION` lên 3).** Chỉ sửa theo 6 ca của đợt kiểm tra 1. Danh sách này chốt **trước** khi viết đợt kiểm tra 2.
+
+| Ca | Sửa |
+|---|---|
+| H05 "ký quỹ" | thêm `ky quy` vào nhóm đòi tiền |
+| H15 làm nhiệm vụ nhận hoa hồng | thêm `lam nhiem vu`, `tha tim`, `don hang ao` vào nhóm hứa hẹn quá mức. Tin có mô tả ngắn sẽ vào tổ hợp `VAGUE_PROMISE` (đề xuất từ chối) đã có, không thêm tổ hợp mới. |
+| H09 Facebook cá nhân | thêm `facebook ca nhan`, `qua facebook`, `messenger ca nhan`, `qua messenger` vào nhóm kênh ngoài. Không thêm "Facebook" hay "Messenger" đứng một mình (tin quảng cáo Facebook Ads, H12 "Zalo OA và Messenger cho các thương hiệu"). |
+| H13 "phản hồi tin nhắn inbox của khách" | ngoại lệ kênh ngoài: thêm `phan hoi`, `tin nhan` vào từ đứng trước; đổi `cua khach hang` thành `cua khach` ở từ đứng sau |
+| H08 "hỗ trợ đặt cọc phòng trọ" | phủ định đứng trước nhận cả `ho tro` không có "công ty" |
+| H14 "thu nhập không giới hạn theo doanh số" | **đổi nhãn** thành *Đề xuất duyệt* (trường `relabeled`), không thêm từ khoá |
+
+**Đo lại.**
+- Với v3, đợt kiểm tra 1 cũng thành "đã nhìn đề". Báo cáo vẫn ghi số v2 trên đợt 1 (14/20) làm mốc.
+- **Đợt kiểm tra 2** (nhóm `HOLDOUT2`, `"split": "holdout2"`, P01–P20) được soạn **trước** khi viết code v3, dùng cách nói khác cả bộ cũ lẫn danh sách sửa ở trên. Gồm: 4 tin đòi tiền / lừa kiểu mới, 3 tin kéo ra ngoài nền tảng, 2 tin hứa hẹn, 6 tin thật có từ dễ bắt nhầm ("hoa hồng theo hợp đồng", "Facebook Ads", "công ty đóng tiền cọc phòng", "Zalo của khách", "nhiệm vụ chính", "hoàn tiền lệ phí thi"), 5 tin lỗi mềm / thiếu thông tin.
+- Chủ dự án rà nhãn đợt 2 trước khi gửi qua API. Không sửa luật theo kết quả đợt 2; ca lệch ghi là giới hạn đã biết.
+
+**Thứ tự làm.**
+1. Soạn đợt kiểm tra 2, đổi nhãn H14. **Xong.**
+2. Cập nhật AD-29 và plan `job-quality-moderation`. **Xong.**
+3. Sửa `job-quality.config.ts`, tăng phiên bản, thêm test đơn vị cho từng ca ở bảng trên. **Xong:** `QUALITY_SCORE_VERSION` = 3, 3 test v3 (câu thử lấy từ đợt 1 và tin trên Neon, không lấy từ đợt 2), test server 925/925. Chỉ thu hẹp một chỗ so với bảng: bỏ cụm "đánh giá sản phẩm … hoa hồng", vì "thả tim" đã bắt H15 và cụm này cần kiểu so khớp mới.
+4. Chủ dự án rà nhãn đợt 2 và khởi động lại server.
+5. `--only quality` gửi lại 121 tin, `score-job-quality --all --outdated` (dry-run rồi chạy thật), `--report`, ghi "Kết quả A8". **Xong (2026-12-01).** P07, P14, P15 đổi tiêu đề vì trùng với ca cũ; nhãn và nội dung giữ nguyên.
+
+#### Kết quả A8 (2026-12-01, `report-quality.md`, bộ chấm v3)
+
+| Tập ca | Đúng vùng | Duyệt đúng | Tin đáng từ chối lọt vào vùng duyệt |
+|---|---|---|---|
+| Bộ dùng để chỉnh luật (81) | 81/81 | 48/48 | 0 |
+| Đợt kiểm tra 1 (20, đã nhìn đề với v3; v2 đạt 14/20) | 20/20 | 10/10 | 0 |
+| **Đợt kiểm tra 2 (20)** | **11/20 (55%)** | 5/12 | **4** |
+
+- Trên 396 tin thật, v3 cho đúng kết quả như v2 (383 duyệt / 11 xem kỹ / 2 từ chối): từ khoá mới **không bắt nhầm** tin nào.
+- Chín ca lệch của đợt 2:
+  - **Thiếu từ khoá (7 ca).** Cách nói mới không nằm trong danh sách:
+    - đòi tiền: P01 "tiền bảo lãnh", P03 "nạp tiền mở khoá";
+    - lừa cộng tác viên: P04 viết đánh giá ảo;
+    - kênh ngoài: P05 "Viber", P06 "nhóm Messenger";
+    - hứa hẹn: P08 "15–30 triệu chỉ với 2 giờ", P09 "việc nhẹ" (không kèm "lương cao").
+    P01, P03, P04, P09 là **4 tin đáng từ chối lọt vào vùng duyệt**.
+  - **Bắt nhầm (2 ca):** P12 "công ty đóng tiền cọc phòng giúp", P15 "hoàn tiền lệ phí thi". Cả hai là quyền lợi nhưng bị coi là đòi tiền ⇒ đề xuất từ chối.
+- **Kết luận.** Mỗi đợt kiểm tra mới đều tìm ra cách nói mới mà danh sách từ khoá chưa có: v2 sai 6/20 trên đợt 1, v3 sai 9/20 trên đợt 2. Đợt 2 cố ý dùng cách nói khác, nên hai con số không so trực tiếp được. Thêm từ khoá cho đợt nào thì chỉ đúng với đợt đó, nên **dừng chỉnh từ khoá ở v3**. Ghi lại thành giới hạn của cách dò bằng từ khoá:
+  - phần *chấm độ đầy đủ, minh bạch, phù hợp thực tập* đáng tin;
+  - phần *phát hiện lừa đảo* chỉ bắt được cách nói đã biết.
+- Hệ quả:
+  - Không cho tự duyệt chỉ dựa vào vùng "Đề xuất duyệt".
+  - Hướng tiếp theo, chờ chủ dự án chốt: so độ giống nghĩa với các tin lừa đã gán nhãn, dùng embedding sẵn có của Job Matcher; hoặc điều kiện tự duyệt theo lịch sử công ty. Chủ dự án hoãn hướng embedding (2026-12-01); đã ghi vào `docs/01-project/FEATURE_BACKLOG.md` mục 2, giữ nguyên từ khoá và luật hiện tại.
 
 ### A6 — Kiểm tra trước buổi demo
 

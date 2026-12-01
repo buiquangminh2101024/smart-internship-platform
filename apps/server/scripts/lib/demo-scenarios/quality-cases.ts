@@ -11,7 +11,15 @@ import bcrypt from "bcryptjs";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { QUALITY_BANDS, QUALITY_CRITERIA, QUALITY_KEYWORDS, QUALITY_PENALTIES, QUALITY_SCORE_VERSION } from "../../../src/modules/job-posts/job-quality.config";
+import {
+  QUALITY_BANDS,
+  QUALITY_CRITERIA,
+  QUALITY_KEYWORDS,
+  QUALITY_PENALTIES,
+  QUALITY_REJECT_COMBOS,
+  QUALITY_REVIEW_CODES,
+  QUALITY_SCORE_VERSION,
+} from "../../../src/modules/job-posts/job-quality.config";
 
 const CASES_PATH = path.resolve(__dirname, "../../data/demo-scenarios/quality-cases.json");
 export const QUALITY_REPORT_PATH = path.resolve(__dirname, "../../../../../docs/06-backend/demo-scenarios/report-quality.md");
@@ -66,8 +74,11 @@ const caseSchema = z.strictObject({
   expectedBand: z.enum(BANDS),
   expectedCodes: z.array(z.enum(ISSUE_CODES)),
   why: z.string(),
-  /** "holdout" = đợt kiểm tra riêng (PLAN.md A7): nhãn chốt trước khi chạy bộ chấm v2, không dùng để chỉnh luật. */
-  split: z.enum(["tuning", "holdout"]).default("tuning"),
+  /**
+   * Đợt kiểm tra riêng: nhãn chốt trước khi chạy bộ chấm, không dùng để chỉnh luật.
+   * "holdout" = đợt 1 (PLAN.md A7, đo bộ chấm v2); "holdout2" = đợt 2 (A8, đo bộ chấm v3).
+   */
+  split: z.enum(["tuning", "holdout", "holdout2"]).default("tuning"),
   /** Nhãn đã đổi theo chính sách của chủ dự án (không phải đổi cho khớp bộ chấm); báo cáo ghi rõ. */
   relabeled: z.strictObject({ from: z.enum(BANDS), on: z.string(), reason: z.string() }).optional(),
 });
@@ -288,13 +299,24 @@ interface Evaluated {
   score: number | null;
   band: JobQualityBand | null;
   codes: string[];
+  /** Mã luật vùng v2 đã hạ vùng tin (`bandRules` trong `qualityBreakdown`); điểm v1 ⇒ rỗng. */
+  ruleCodes: string[];
   missingCodes: string[];
   extraCodes: string[];
 }
 
 interface Breakdown {
   criteria?: Array<{ key: string; score: number; issues?: Array<{ code: string; message: string }> }>;
+  bandRules?: Array<{ code?: unknown }>;
 }
+
+const SPLITS = ["tuning", "holdout", "holdout2"] as const;
+const SPLIT_LABEL: Record<(typeof SPLITS)[number], string> = {
+  tuning: "Bộ dùng để chỉnh luật",
+  holdout: "Đợt kiểm tra 1",
+  holdout2: "Đợt kiểm tra 2",
+};
+const SPLIT_SHORT: Record<(typeof SPLITS)[number], string> = { tuning: "chỉnh luật", holdout: "kiểm tra 1", holdout2: "kiểm tra 2" };
 
 /** companyId của từng khoá công ty trong file ca (theo email nhà tuyển dụng). */
 async function caseCompanyIds(prisma: PrismaClient, file: QualityCaseFile): Promise<Map<string, string>> {
@@ -336,6 +358,7 @@ async function evaluate(prisma: PrismaClient, titlePrefix: string): Promise<Eval
       score: job?.qualityScore ?? null,
       band: job?.qualityBand ?? null,
       codes,
+      ruleCodes: (breakdown.bandRules ?? []).flatMap((rule) => (typeof rule.code === "string" ? [rule.code] : [])),
       missingCodes: c.expectedCodes.filter((code) => !codes.includes(code)),
       extraCodes: codes.filter((code) => !c.expectedCodes.includes(code)),
     };
@@ -350,6 +373,31 @@ export async function writeQualityReport(prisma: PrismaClient, titlePrefix: stri
     return { total: rows.length, scored: 0, correct: 0 };
   }
   const correct = scored.filter((r) => r.band === r.c.expectedBand);
+  const pctOf = (part: number, total: number) => (total ? ` (${Math.round((part / total) * 100)}%)` : "");
+  const splitLabel = (r: Evaluated) => SPLIT_SHORT[r.c.split];
+  const relabelNote = (r: Evaluated) => (r.c.relabeled ? `từ ${BAND_LABEL[r.c.relabeled.from]}` : "—");
+  /** Một dòng tóm tắt cho một tập ca: đúng vùng, bắt đủ mã, và độ tin của vùng "Đề xuất duyệt". */
+  const summaryRow = (name: string, list: Evaluated[]) => {
+    const s = list.filter((r) => r.band !== null);
+    const ok = s.filter((r) => r.band === r.c.expectedBand).length;
+    const approved = s.filter((r) => r.band === "SUGGEST_APPROVE");
+    const approvedOk = approved.filter((r) => r.c.expectedBand === "SUGGEST_APPROVE").length;
+    const badApproved = approved.filter((r) => r.c.expectedBand === "SUGGEST_REJECT").length;
+    return `| ${name} | ${list.length} | ${ok}/${s.length}${pctOf(ok, s.length)} | ${s.filter((r) => r.missingCodes.length === 0).length}/${s.length} | ${approvedOk}/${approved.length}${pctOf(approvedOk, approved.length)} | ${badApproved} |`;
+  };
+  const matrix = (list: Evaluated[]) => [
+    `| Mong đợi \\ Hệ thống | ${BANDS.map((b) => BAND_LABEL[b]).join(" | ")} | Chưa chấm |`,
+    "|---|---|---|---|---|",
+    ...BANDS.map((expected) => {
+      const cells = BANDS.map((actual) => {
+        const n = list.filter((r) => r.c.expectedBand === expected && r.band === actual).length;
+        return expected === actual ? `**${n}**` : String(n);
+      });
+      const unscored = list.filter((r) => r.c.expectedBand === expected && r.band === null).length;
+      return `| ${BAND_LABEL[expected]} | ${cells.join(" | ")} | ${unscored} |`;
+    }),
+  ];
+  const bySplit = SPLITS.map((split) => [split, rows.filter((r) => r.c.split === split)] as const);
   const out: string[] = [
     "# Báo cáo bộ tin kiểm duyệt có nhãn (duyệt tin, AD-29)",
     "",
@@ -359,36 +407,37 @@ export async function writeQualityReport(prisma: PrismaClient, titlePrefix: stri
     "",
     `- Mỗi tin được gửi duyệt qua API như nhà tuyển dụng thật, nên điểm là điểm hệ thống chấm lúc gửi duyệt (không chấm riêng trong script). Tin đi vào hàng chờ \`/admin/jobs\`.`,
     `- Điểm 0–100 = tổng có trọng số của sáu tiêu chí: ${QUALITY_CRITERIA.map((c) => `${c.label} ${c.weight}`).join(", ")}. Mỗi tiêu chí bắt đầu từ 100 và bị trừ theo mã lỗi (bảng mức trừ trong \`job-quality.config.ts\`).`,
-    `- Ba vùng: **Đề xuất từ chối** nếu tổng < ${QUALITY_BANDS.rejectBelow}, hoặc có cờ chặn (đòi tiền), hoặc tiêu chí 1–5 nào < ${QUALITY_BANDS.criterionHardFloor}; **Đề xuất duyệt** nếu tổng ≥ ${QUALITY_BANDS.approveMin} và không tiêu chí nào < ${QUALITY_BANDS.criterionFloor}; còn lại **Cần xem kỹ**.`,
-    `- Từ khoá rủi ro so trên văn bản đã bỏ dấu, theo ranh giới từ. Ví dụ nhóm đòi tiền: ${QUALITY_KEYWORDS.ASKS_FOR_MONEY.slice(0, 6).map((k) => `"${k}"`).join(", ")}…; có từ phủ định đứng trước ("miễn", "không thu"…) thì bỏ qua. Số điện thoại, email, đường link trong nội dung bắt bằng biểu thức chính quy.`,
+    `- Ba vùng theo điểm: **Đề xuất từ chối** nếu tổng < ${QUALITY_BANDS.rejectBelow}, hoặc có cờ chặn (đòi tiền), hoặc tiêu chí 1–5 nào < ${QUALITY_BANDS.criterionHardFloor}; **Đề xuất duyệt** nếu tổng ≥ ${QUALITY_BANDS.approveMin} và không tiêu chí nào < ${QUALITY_BANDS.criterionFloor}; còn lại **Cần xem kỹ**.`,
+    `- Luật vùng theo mã lỗi (từ v2, AD-29 mục 2b), áp sau khi tính điểm và ghi lý do vào \`bandRules\`:`,
+    `  - tin có mã ${Object.keys(QUALITY_REVIEW_CODES).map((code) => `\`${code}\``).join(", ")} thì không vào được vùng duyệt (tối đa **Cần xem kỹ**);`,
+    `  - tin có đủ một tổ hợp thì **Đề xuất từ chối** dù tổng cao: ${QUALITY_REJECT_COMBOS.map((combo) => `\`${combo.code}\` = ${[combo.allOf.join(" + "), combo.anyOf ? `(${combo.anyOf.join(" hoặc ")})` : null].filter(Boolean).join(" + ")}`).join("; ")}.`,
+    `- Từ khoá rủi ro so trên văn bản đã bỏ dấu, theo ranh giới từ. Ví dụ nhóm đòi tiền: ${QUALITY_KEYWORDS.ASKS_FOR_MONEY.slice(0, 6).map((k) => `"${k}"`).join(", ")}…; bỏ qua lần khớp khi có từ phủ định đứng trước ("miễn", "không thu", "công ty chi trả"…) hoặc "do / được công ty chi trả…" đứng sau trong cùng vế câu. Từ khoá kênh ngoài (Zalo, inbox…) được bỏ qua khi là nội dung công việc ("quản lý kênh Zalo OA", "trả lời inbox fanpage"). Số điện thoại, email, đường link trong nội dung bắt bằng biểu thức chính quy; dãy số sau "mã số thuế / MST" không bị coi là số điện thoại.`,
     "- **Vùng mong đợi** của mỗi tin do người soạn bộ tin gán theo phán đoán của người duyệt, không suy ra từ bộ chấm. Quy ước: *Đề xuất duyệt* = đăng được ngay, lỗi nhỏ; *Cần xem kỹ* = có điểm đáng ngờ hoặc thiếu nhiều; *Đề xuất từ chối* = vi phạm chính sách, dấu hiệu lừa đảo rõ, hoặc thiếu tới mức không dùng được.",
+    "- **Các đợt ca.** *Bộ dùng để chỉnh luật*: luật vùng v2 được viết sau khi xem kết quả v1 trên chính bộ này, nên số đúng ở đây cao một phần vì đã nhìn đề. *Đợt kiểm tra 1* (nhóm `HOLDOUT`): soạn và chủ dự án rà nhãn trước khi chạy bộ chấm v2; v2 đạt 14/20 trên đợt này, rồi bộ chấm v3 sửa 6 ca lệch (PLAN.md A8), nên với v3 đợt 1 cũng đã thành \"đã nhìn đề\". *Đợt kiểm tra 2* (nhóm `HOLDOUT2`): soạn **trước** khi viết code v3, chủ dự án rà nhãn trước khi chạy, không sửa luật theo kết quả. Khi đánh giá bộ chấm hiện tại, dùng số của đợt kiểm tra mới nhất.",
+    "- **Nhãn đã đổi**: một số ca đổi nhãn theo chính sách chủ dự án chốt (không phải để khớp bộ chấm). Mỗi ca ghi nhãn cũ, ngày và lý do ở mục 4.",
     "",
     "## 2. Kết quả",
     "",
-    `- ${rows.length} tin, ${scored.length} tin có điểm. **Đúng vùng: ${correct.length}/${scored.length}${scored.length ? ` (${Math.round((correct.length / scored.length) * 100)}%)` : ""}.**`,
-    `- Bắt đủ mã lỗi mong đợi: ${scored.filter((r) => r.missingCodes.length === 0).length}/${scored.length} tin.`,
-    `- Tin tốt và ca dễ bắt nhầm (mong đợi không có mã rủi ro nào) bị bắt nhầm: ${scored.filter((r) => r.c.expectedCodes.length === 0 && r.extraCodes.length > 0).length}/${scored.filter((r) => r.c.expectedCodes.length === 0).length}.`,
+    "Cột \"Duyệt đúng\": trong các tin hệ thống đề xuất duyệt, bao nhiêu tin người duyệt cũng duyệt. Cột \"Lọt vào vùng duyệt\": tin đáng từ chối mà hệ thống lại đề xuất duyệt (lỗi nặng nhất nếu cho tự duyệt).",
     "",
-    "### Ma trận nhầm lẫn (hàng: mong đợi, cột: hệ thống)",
+    "| Tập ca | Số tin | Đúng vùng | Bắt đủ mã | Duyệt đúng | Lọt vào vùng duyệt |",
+    "|---|---|---|---|---|---|",
+    ...bySplit.map(([split, list]) => summaryRow(`**${SPLIT_LABEL[split]}**`, list)),
+    summaryRow("Cả hai đợt", rows),
     "",
-    `| Mong đợi \\ Hệ thống | ${BANDS.map((b) => BAND_LABEL[b]).join(" | ")} | Chưa chấm |`,
-    "|---|---|---|---|---|",
-    ...BANDS.map((expected) => {
-      const cells = BANDS.map((actual) => {
-        const n = rows.filter((r) => r.c.expectedBand === expected && r.band === actual).length;
-        return expected === actual ? `**${n}**` : String(n);
-      });
-      const unscored = rows.filter((r) => r.c.expectedBand === expected && r.band === null).length;
-      return `| ${BAND_LABEL[expected]} | ${cells.join(" | ")} | ${unscored} |`;
-    }),
+    `- Tin tốt và ca dễ bắt nhầm (mong đợi không có mã lỗi nào) bị bắt thêm mã: ${scored.filter((r) => r.c.expectedCodes.length === 0 && r.extraCodes.length > 0).length}/${scored.filter((r) => r.c.expectedCodes.length === 0).length}.`,
+    `- Tin bị luật vùng v2 hạ vùng: ${scored.filter((r) => r.ruleCodes.length > 0).length}/${scored.length}.`,
     "",
+    ...bySplit.flatMap(([split, list]) => [`### Ma trận nhầm lẫn — ${SPLIT_LABEL[split].toLowerCase()} (hàng: mong đợi, cột: hệ thống)`, "", ...matrix(list), ""]),
     "### Theo nhóm",
     "",
-    "| Nhóm | Số tin | Đúng vùng | Bắt đủ mã |",
-    "|---|---|---|---|",
+    "| Nhóm | Đợt | Số tin | Đúng vùng | Bắt đủ mã |",
+    "|---|---|---|---|---|",
     ...[...new Set(rows.map((r) => r.c.group))].map((group) => {
+      const all = rows.filter((r) => r.c.group === group);
       const list = scored.filter((r) => r.c.group === group);
-      return `| ${group} | ${rows.filter((r) => r.c.group === group).length} | ${list.filter((r) => r.band === r.c.expectedBand).length} | ${list.filter((r) => r.missingCodes.length === 0).length} |`;
+      const splits = [...new Set(all.map(splitLabel))].join(", ");
+      return `| ${group} | ${splits} | ${all.length} | ${list.filter((r) => r.band === r.c.expectedBand).length} | ${list.filter((r) => r.missingCodes.length === 0).length} |`;
     }),
     "",
     "## 3. Ca lệch vùng",
@@ -397,13 +446,28 @@ export async function writeQualityReport(prisma: PrismaClient, titlePrefix: stri
   const mismatched = scored.filter((r) => r.band !== r.c.expectedBand);
   if (mismatched.length === 0) out.push("Không có.", "");
   else {
-    out.push("| Ca | Nhóm | Mong đợi | Hệ thống | Điểm | Mã lỗi hệ thống bắt | Lý do mong đợi |", "|---|---|---|---|---|---|---|");
+    out.push("| Ca | Đợt | Mong đợi | Hệ thống | Điểm | Mã lỗi hệ thống bắt | Luật vùng | Lý do mong đợi |", "|---|---|---|---|---|---|---|---|");
     for (const r of mismatched) {
-      out.push(`| ${r.c.id} | ${r.c.group} | ${BAND_LABEL[r.c.expectedBand]} | ${BAND_LABEL[r.band!]} | ${r.score ?? "—"} | ${r.codes.join(", ") || "—"} | ${r.c.why.replace(/\|/g, "/")} |`);
+      out.push(`| ${r.c.id} | ${splitLabel(r)} | ${BAND_LABEL[r.c.expectedBand]} | ${BAND_LABEL[r.band!]} | ${r.score ?? "—"} | ${r.codes.join(", ") || "—"} | ${r.ruleCodes.join(", ") || "—"} | ${r.c.why.replace(/\|/g, "/")} |`);
     }
-    out.push("", "Với mỗi ca lệch, chủ dự án chốt: **sửa nhãn** (phán đoán ban đầu chưa hợp lý) hay **sửa bộ chấm** (mức trừ, ngưỡng, từ khoá). Sửa bộ chấm thì tăng `QUALITY_SCORE_VERSION`.", "");
+    out.push(
+      "",
+      "Ca lệch ở *bộ dùng để chỉnh luật*: chủ dự án chốt **sửa nhãn** hay **sửa bộ chấm** (sửa bộ chấm thì tăng `QUALITY_SCORE_VERSION`). Ca lệch ở *đợt kiểm tra riêng*: không sửa luật theo, ghi là giới hạn đã biết.",
+      "",
+    );
   }
-  out.push("## 4. Mã lỗi thiếu / thừa", "");
+  out.push("## 4. Nhãn đã đổi", "");
+  const relabeled = rows.filter((r) => r.c.relabeled);
+  if (relabeled.length === 0) out.push("Không có.", "");
+  else {
+    out.push("| Ca | Đợt | Nhãn cũ | Nhãn hiện tại | Hệ thống | Ngày đổi | Lý do |", "|---|---|---|---|---|---|---|");
+    for (const r of relabeled) {
+      const re = r.c.relabeled!;
+      out.push(`| ${r.c.id} | ${splitLabel(r)} | ${BAND_LABEL[re.from]} | ${BAND_LABEL[r.c.expectedBand]} | ${r.band ? BAND_LABEL[r.band] : "chưa chấm"} | ${re.on} | ${re.reason.replace(/\|/g, "/")} |`);
+    }
+    out.push("");
+  }
+  out.push("## 5. Mã lỗi thiếu / thừa", "");
   const codeIssues = scored.filter((r) => r.missingCodes.length > 0 || r.extraCodes.length > 0);
   if (codeIssues.length === 0) out.push("Không có.", "");
   else {
@@ -411,16 +475,25 @@ export async function writeQualityReport(prisma: PrismaClient, titlePrefix: stri
     for (const r of codeIssues) out.push(`| ${r.c.id} | ${r.c.expectedCodes.join(", ") || "—"} | ${r.missingCodes.join(", ") || "—"} | ${r.extraCodes.join(", ") || "—"} |`);
     out.push("");
   }
-  out.push("## 5. Toàn bộ tin", "", "| Ca | Nhóm | Tiêu đề | Mong đợi | Hệ thống | Điểm | Mã lỗi |", "|---|---|---|---|---|---|---|");
+  out.push(
+    "## 6. Toàn bộ tin",
+    "",
+    "| Ca | Đợt | Nhóm | Tiêu đề | Mong đợi | Nhãn đã đổi | Hệ thống | Điểm | Mã lỗi | Luật vùng |",
+    "|---|---|---|---|---|---|---|---|---|---|",
+  );
   for (const r of rows) {
     const mark = r.band === null ? "chưa chấm" : r.band === r.c.expectedBand ? BAND_LABEL[r.band] : `**${BAND_LABEL[r.band]}**`;
-    out.push(`| ${r.c.id} | ${r.c.group} | ${r.c.title.replace(/\|/g, "/")} | ${BAND_LABEL[r.c.expectedBand]} | ${mark} | ${r.score ?? "—"} | ${r.codes.join(", ") || "—"} |`);
+    out.push(`| ${r.c.id} | ${splitLabel(r)} | ${r.c.group} | ${r.c.title.replace(/\|/g, "/")} | ${BAND_LABEL[r.c.expectedBand]} | ${relabelNote(r)} | ${mark} | ${r.score ?? "—"} | ${r.codes.join(", ") || "—"} | ${r.ruleCodes.join(", ") || "—"} |`);
   }
   out.push("");
   if (rows.some((r) => r.jobPostId === null)) {
     out.push(`> ${rows.filter((r) => r.jobPostId === null).length} tin chưa có trên DB — chạy \`npm run prepare-demo --workspace=apps/server -- --only quality\` (cần server ở cổng 8080).`, "");
   }
   await fs.writeFile(QUALITY_REPORT_PATH, out.join("\n"), "utf8");
+  for (const split of ["holdout", "holdout2"] as const) {
+    const list = scored.filter((r) => r.c.split === split);
+    console.log(`A5: ${SPLIT_LABEL[split].toLowerCase()} đúng vùng ${list.filter((r) => r.band === r.c.expectedBand).length}/${list.length}.`);
+  }
   console.log(`A5: đúng vùng ${correct.length}/${scored.length} tin có điểm (${rows.length} tin trong bộ); đã ghi ${path.relative(process.cwd(), QUALITY_REPORT_PATH)}`);
   return { total: rows.length, scored: scored.length, correct: correct.length };
 }

@@ -1,6 +1,6 @@
 # Báo cáo giải thích ngưỡng 80% của tự đề xuất ứng viên
 
-Sinh bởi `npm run prepare-demo --workspace=apps/server -- --report` lúc 22:11:49 30/11/2026. Không sửa tay: chạy lại lệnh để cập nhật. Plan: `docs/06-backend/demo-scenarios/PLAN.md` mục A3.
+Sinh bởi `npm run prepare-demo --workspace=apps/server -- --report` lúc 08:49:07 1/12/2026. Không sửa tay: chạy lại lệnh để cập nhật. Plan: `docs/06-backend/demo-scenarios/PLAN.md` mục A3.
 
 ## 1. Điểm phù hợp được tính thế nào
 

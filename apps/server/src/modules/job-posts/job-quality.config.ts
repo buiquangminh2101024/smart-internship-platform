@@ -4,7 +4,8 @@
 // script `score-job-quality` biết tin nào cần chấm lại.
 
 // v2 (2026-11-30): luật vùng theo mã lỗi + sửa ba chỗ bắt nhầm (demo-scenarios/PLAN.md A7).
-export const QUALITY_SCORE_VERSION = 2;
+// v3 (2026-12-01): mở rộng từ khoá / ngoại lệ tiêu chí 5 theo đợt kiểm tra 1 (PLAN.md A8).
+export const QUALITY_SCORE_VERSION = 3;
 
 export type JobQualityCriterionKey = "COMPLETENESS" | "CONTENT" | "TRANSPARENCY" | "INTERNSHIP_FIT" | "RISK" | "COMPANY";
 
@@ -188,8 +189,23 @@ export const QUALITY_KEYWORDS = {
     "mua dong phuc",
     "mua tai lieu",
     "mua giao trinh",
+    // v3
+    "ky quy",
   ],
-  OFF_PLATFORM_CONTACT: ["zalo", "telegram", "whatsapp", "inbox", "nhan tin rieng", "ket ban"],
+  OFF_PLATFORM_CONTACT: [
+    "zalo",
+    "telegram",
+    "whatsapp",
+    "inbox",
+    "nhan tin rieng",
+    "ket ban",
+    // v3 — không thêm "facebook" / "messenger" đứng một mình: "Facebook Ads", "chatbot Messenger"
+    // là nội dung công việc.
+    "facebook ca nhan",
+    "qua facebook",
+    "messenger ca nhan",
+    "qua messenger",
+  ],
   TOO_GOOD_TO_BE_TRUE: [
     "viec nhe luong cao",
     "thu nhap khung",
@@ -198,6 +214,11 @@ export const QUALITY_KEYWORDS = {
     "kiem tien online",
     "lam tai nha thu nhap",
     "thu nhap thu dong",
+    // v3 — kiểu lừa "làm nhiệm vụ nhận hoa hồng". Không thêm "hoa hồng" / "không giới hạn" đứng
+    // một mình: tin kinh doanh thật hay ghi "hoa hồng theo doanh số, không giới hạn mức thưởng".
+    "lam nhiem vu",
+    "tha tim",
+    "don hang ao",
   ],
 } as const satisfies Partial<Record<JobQualityIssueCode, readonly string[]>>;
 
@@ -208,7 +229,7 @@ export const QUALITY_KEYWORDS = {
  * vế ("không cần nộp tiền hay đặt cọc"), tối đa 20 ký tự giữa chừng.
  */
 export const QUALITY_MONEY_NEGATION =
-  /(?:^|[^a-z0-9])(?:(?:mien|khong|ko)(?:\s+(?:thu|mat|can|co|yeu cau|phai|ton))?(?:\s+[a-z ]{0,20}?\s(?:hay|hoac|va))?|(?:cong ty|doanh nghiep)\s+(?:chi tra|tra|tai tro|ho tro|chiu|dai tho))\s*$/;
+  /(?:^|[^a-z0-9])(?:(?:mien|khong|ko)(?:\s+(?:thu|mat|can|co|yeu cau|phai|ton))?(?:\s+[a-z ]{0,20}?\s(?:hay|hoac|va))?|(?:cong ty|doanh nghiep)\s+(?:chi tra|tra|tai tro|ho tro|chiu|dai tho)|ho tro)\s*$/;
 
 /**
  * v2 — phủ định đứng SAU từ khoá "đòi tiền": "Lệ phí thi chứng chỉ do công ty chi trả". So trên
@@ -223,8 +244,9 @@ export const QUALITY_MONEY_PAID_BY_COMPANY =
  * Zalo OA", "trả lời inbox fanpage". `before` so đoạn không dấu ngay trước từ khoá, `after` ngay sau.
  */
 export const QUALITY_OFF_PLATFORM_WORK = {
-  before: /(?:^|[^a-z0-9])(?:tra loi|van hanh|quan ly|kenh|xu ly)\s*$/,
-  after: /^\s*(?:oa|official account|fanpage|cua khach hang)(?![a-z0-9])/,
+  // v3: thêm "phản hồi", "tin nhắn" đứng trước; "của khách" (thay "của khách hàng") đứng sau.
+  before: /(?:^|[^a-z0-9])(?:tra loi|van hanh|quan ly|kenh|xu ly|phan hoi|tin nhan)\s*$/,
+  after: /^\s*(?:oa|official account|fanpage|cua khach)(?![a-z0-9])/,
 } as const;
 
 /** Lý do chọn sẵn của `RejectJobModal` (giữ đúng chữ và thứ tự của frontend). */
