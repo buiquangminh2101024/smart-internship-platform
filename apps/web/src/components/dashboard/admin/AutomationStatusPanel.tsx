@@ -101,7 +101,8 @@ function AutomationStatusBody({ data, now }: { data: AdminAutomationStatus; now:
         <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5">
           {[
             { label: "Lời mời tự động", value: today.autoInvitations },
-            { label: "Tin đã báo cho ứng viên", value: today.jobAlerts },
+            // Đếm dòng `job_alerts` tạo hôm nay (cặp ứng viên–tin vừa đạt ngưỡng), không đếm email gộp đã gửi.
+            { label: "Tin phù hợp mới phát hiện", value: today.jobAlerts },
             { label: "Hồ sơ tự chuyển Đang xem xét", value: today.autoReviewed },
           ].map((row) => (
             <div key={row.label} className="contents">
