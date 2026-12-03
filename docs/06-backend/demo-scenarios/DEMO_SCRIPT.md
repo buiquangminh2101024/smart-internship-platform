@@ -2,7 +2,7 @@
 
 Thứ tự thao tác cho buổi demo với giáo viên hướng dẫn: chạy lệnh hay bấm gì, chờ bao lâu, thấy gì, nói gì. Dữ liệu do `prepare-demo` dựng (PLAN phần A); nút "Chạy ngay" là phần B (AD-34).
 
-**Trạng thái: đã đi thử một lượt qua gateway 8080 ngày 01/12/2026 (bước 6).** Số đo ghi "(đo 01/12)". Chưa thử: nút nhắc tuần (để dành cho buổi demo trong tuần), sửa kỹ năng ứng viên trưng bày (thay bằng `simulate-inflow`), duyệt hàng loạt thật.
+**Trạng thái: đã đi thử một lượt qua gateway 8080 ngày 01/12/2026 (bước 6).** Số đo ghi "(đo 01/12)". Nút nhắc tuần thử ngày 03/12. Chưa thử: sửa kỹ năng ứng viên trưng bày (thay bằng `simulate-inflow`), duyệt hàng loạt thật.
 
 Hai yêu cầu chính của giáo viên (PLAN mục "Mục tiêu"):
 
@@ -11,6 +11,8 @@ Hai yêu cầu chính của giáo viên (PLAN mục "Mục tiêu"):
 
 Cộng thêm: mọi chức năng 0.2–0.7 phải **thấy chạy ngay trên web**, không chờ cron.
 
+Tập lại nhiều lần được: mỗi cảnh có lệnh dựng lại riêng, xem **mục 10** (tham số của `prepare-demo`, làm sai cảnh nào thì chạy gì, và những thứ `prepare-demo` không trả lại được).
+
 ---
 
 ## 0. Chuẩn bị
@@ -18,9 +20,11 @@ Cộng thêm: mọi chức năng 0.2–0.7 phải **thấy chạy ngay trên web
 ### 0.1 Hôm trước buổi demo (tập thử)
 
 - Đi hết kịch bản một lượt.
-- **Tập hôm trước, không tập trong buổi sáng demo.** Lý do:
-  - Hạn mức lời mời mỗi ngày của Mây Xanh đếm ở Redis, **về 0 lúc 7h sáng** (0h UTC). `prepare-demo` xoá lời mời kịch bản nhưng **không trả lại** lượt đã dùng. Mây Xanh có 68 lượt tự động mỗi ngày; bốn tin kịch bản cần 66. Lần tập 01/12 bật hai tin (41 lượt); bảng sẵn sàng sau đó báo "còn 27 lượt" cho tới 7h hôm sau.
-  - Nhắc hồ sơ chờ lâu chỉ tạo **một thông báo mỗi công ty mỗi tuần**. Đã bấm trong tuần thì lần sau ghi "0 thông báo (1 đã nhắc trong tuần này)". Nếu buổi tập và buổi demo cùng tuần (tính từ thứ Hai), cảnh 0.4 phần nhắc tuần sẽ không ra thông báo mới. Lần tập 01/12 không bấm nút này.
+- **Nên tập hôm trước.** Tập trong buổi sáng demo vẫn được (mục 10), nhưng còn phải dựng lại thêm một lần. Các lượt tự động tập rồi vẫn chạy lại được:
+  - Hạn mức lời mời mỗi ngày của Mây Xanh đếm ở Redis, **về 0 lúc 7h sáng** (0h UTC). Mây Xanh có 68 lượt tự động mỗi ngày; bốn tin kịch bản cần 66. `prepare-demo` (lần chạy đủ, `--only jobs`, `--reset`) **trả lại** đúng số lời mời trên tin kịch bản tạo trong ngày; lời mời cho tin khác vẫn bị tính.
+  - Email gộp việc phù hợp chỉ gộp mỗi cặp ứng viên–tin một lần (`job_alerts.emailedAt`), nhắc thêm kỹ năng một lần cho mỗi ứng viên. `prepare-demo` mở lại mọi cặp đã gộp và xoá nhắc kỹ năng của ứng viên `@large-demo.local`. Bảng sẵn sàng có dòng "Email gộp (0.5)".
+  - Nhắc hồ sơ chờ lâu chỉ tạo **một thông báo mỗi công ty + người nhận mỗi tuần** (khoá `dedupeKey` trong bảng `notifications`). Đã bấm trong tuần thì lần sau ghi "0 thông báo (N đã nhắc trong tuần này)". `prepare-demo` (lần chạy đủ, `--only jobs`, `--reset`) xoá thông báo nhắc **của tuần hiện tại** gửi cho NTD `@large-demo.local` / `@demo-scenario.local`, nên tập rồi dựng lại thì nút gửi lại được. Bảng sẵn sàng có dòng "A4 lượt nhắc tuần này".
+  - Cron nhắc tuần chạy **8h thứ Hai**, sớm hơn lượt 8h30. Demo vào thứ Hai mà server chạy qua 8h thì dựng lại dữ liệu sau đó.
 
 ### 0.2 Sáng buổi demo, sau 8h30
 
@@ -143,7 +147,7 @@ Dữ liệu A4 trên tin kịch bản Backend: 3 đơn Chờ duyệt điểm ≥
 | 1 | Nhà tuyển dụng → `/employer/applications` | Dải gợi ý "N hồ sơ dưới ngưỡng, hệ thống đề xuất từ chối · Xem"; 3 đơn Chờ duyệt 90–95% trên tin kịch bản Backend | Hệ thống không bao giờ tự từ chối, chỉ đề xuất; nhà tuyển dụng bấm xác nhận. |
 | 2 | Admin → "Chạy ngay" → **Tự chuyển Đang xem xét, tự đóng hồ sơ** | Nút đổi thành "Đang chạy", rồi hiện kết quả "Đã chuyển N hồ sơ sang Đang xem xét, đóng M hồ sơ". Đo 01/12: **66 giây, chuyển 3, đóng 187**. | Lượt này bình thường chạy lúc 8h30 và xét **mọi công ty**. Vì vậy số hồ sơ đóng gồm cả hồ sơ tồn của bộ demo lớn khi cron chưa chạy mấy hôm. Sau lần tập, 181 hồ sơ tồn đó đã được hồi lại (01/12) để giữ cảnh "dọn hồ sơ tồn": nếu server không chạy qua 8h30 tới hôm demo, số đóng sẽ khoảng 187 (181 tồn + 6 kịch bản); nếu cron đã chạy, chỉ còn phần kịch bản (đóng 6). Nói rõ với giáo viên đây là con số của cả nền tảng. |
 | 3 | Nhà tuyển dụng → tải lại trang | 3 đơn điểm cao sang "Đang xem xét", nhãn "Hệ thống tự chuyển"; tab "Tin đã đóng" có đơn "Tin đã đóng" | Tin đóng 1 ngày: đóng ngay đơn Chờ duyệt. 15 ngày: đóng thêm đơn chưa phỏng vấn (sau 14 ngày). 31 ngày: đóng cả đơn đã phỏng vấn (tin bật công tắc, sau 30 ngày). |
-| 4 | Admin → "Chạy ngay" → **Nhắc hồ sơ chờ lâu** | "Đã gửi N thông báo nhắc cho M công ty" (chưa thử) | Bình thường chạy 8h thứ Hai. |
+| 4 | Admin → "Chạy ngay" → **Nhắc hồ sơ chờ lâu** | "Đã gửi N thông báo nhắc cho M công ty". Đo 03/12: **28 giây, 77 thông báo, 43 công ty**; bấm lại ra 0 (77 đã nhắc trong tuần này); sau `prepare-demo --only jobs` bấm lại ra 76 (1 đã nhắc: người nhận ngoài bộ demo, không bị xoá). M là mọi công ty có hồ sơ tồn, không riêng Mây Xanh | Bình thường chạy 8h thứ Hai. |
 | 5 | Nhà tuyển dụng → chuông | Thông báo nhắc màu marigold, ghi "quá 7 ngày" | |
 
 ---
@@ -154,7 +158,7 @@ Dữ liệu A4 trên tin kịch bản Backend: 3 đơn Chờ duyệt điểm ≥
 |---|---|---|---|
 | 1 | Ứng viên → "Việc làm phù hợp" (`/recommended-jobs`) | Khối "Kỹ năng nên bổ sung"; câu "73 tin phù hợp với hồ sơ của bạn" (đo 01/12). Mỗi thẻ tin có điểm và dấu tích theo từng tiêu chí: kỹ năng bắt buộc 4/4, kỹ năng ưu tiên 2/2, đúng ngành, nội dung hồ sơ tương đồng cao. | Đọc từ bảng điểm, loại tin đã ứng tuyển hoặc đã được mời. |
 | 2 | `/jobs` → sắp "Phù hợp nhất", lọc "chỉ tin phù hợp với tôi" | Bộ lọc nằm trên URL | |
-| 3 | Admin → "Chạy ngay" → **Email gộp việc phù hợp, nhắc thêm kỹ năng** | "Đã xếp N email gộp (M tin)…" (lần tập 01/12: 44 email, 11 giây) | Bình thường chạy 8h. Môi trường demo chặn gửi email thật, nên email chỉ được xếp vào hàng gửi. |
+| 3 | Admin → "Chạy ngay" → **Email gộp việc phù hợp, nhắc thêm kỹ năng** | "Đã xếp N email gộp (M tin)…" (lần tập 01/12: 44 email, 11 giây; 44 email đó là của ứng viên `simulate-inflow`, đã bị xoá. Bộ demo lớn có 134 cặp, kiểm 03/12) | Bình thường chạy 8h. Môi trường demo chặn gửi email thật, nên email chỉ được xếp vào hàng gửi. |
 
 Ô "Tin phù hợp mới phát hiện" trên thẻ Admin **không** tăng ở bước 3. Ô này đếm cặp ứng viên–tin vừa đạt ngưỡng (cảnh 6), không đếm email.
 
@@ -195,3 +199,38 @@ Admin → `/admin/activity?view=list`, ô "Loại hoạt động" chọn **Lư�
 | Bật tự mời mà "Đang giữ 0" | Xem bảng sẵn sàng của `prepare-demo`: hết lượt tự động trong ngày (đã tập cùng ngày) hoặc tin chưa có bảng điểm |
 | Kết quả "Bỏ qua" | Cron đang chạy đúng lượt đó; bấm lại ngay được (không tính thời gian chờ) |
 | Lỗi kết nối DB khi vừa bật server | Neon đang thức dậy; gọi lại `/api/health` |
+
+## 10. Tập lại, làm sai bước: dựng lại bằng `prepare-demo`
+
+Mọi lệnh chạy ở thư mục gốc repo, dạng `npm run prepare-demo --workspace=apps/server -- <tham số>`. Thêm `--dry-run` vào bất kỳ lệnh nào để chỉ in sẽ làm gì, không ghi.
+
+### 10.1 Tham số
+
+| Tham số | Làm gì | Thời gian, điều kiện |
+|---|---|---|
+| (không có) | Chạy đủ: đưa các lượt tự động về như chưa tập (trả lại lượt lời mời hôm nay, xoá thông báo nhắc tuần này, mở lại email gộp), xoá dữ liệu kịch bản cũ, dời hạn tin (A1), dựng 7 tin kịch bản của Mây Xanh cùng đơn và lời mời (A2, A4), gửi lại 121 tin kiểm duyệt (A5), in bảng sẵn sàng | ~8 phút; cần server chạy (A5 gửi qua API 8080, server tắt thì bỏ qua A5) |
+| `--only jobs` | Chỉ phần Mây Xanh: xoá rồi dựng lại 7 tin kịch bản, đơn chờ lâu, 3 tin đã đóng, 3 lời mời cho `uv-backend-1`; đưa các lượt tự động về như chưa tập (như chạy đủ) | Nhanh hơn nhiều (không gửi lại 121 tin); không in bảng sẵn sàng |
+| `--only quality` | Chỉ bộ tin kiểm duyệt: xoá tin `[Kịch bản]` của các công ty khác Mây Xanh và công ty `@demo-scenario.local`, rồi gửi lại 121 tin | ~7 phút; cần server chạy |
+| `--only expiry` | Chỉ dời hạn tin demo lớn đang hiển thị (A1); `--days N` đổi số ngày (mặc định 21) | Vài giây |
+| `--only check` | Chỉ đọc, in bảng sẵn sàng | Vài giây |
+| `--reset` | Chỉ xoá dữ liệu kịch bản và đưa các lượt tự động về như chưa tập, không dựng lại | Vài giây |
+| `--report` | Ghi lại `report-matching.md` và `report-quality.md` theo dữ liệu hiện có, không sửa dữ liệu | Chạy sau khi dựng lại vì tiêu đề tin có thể đổi |
+
+Sau `--only jobs` / `--only quality` luôn chạy thêm `--only check` để xem bảng sẵn sàng.
+
+### 10.2 Đã tập (hoặc làm sai) cảnh nào thì chạy gì
+
+| Cảnh | Dựng lại bằng | Không trả lại được |
+|---|---|---|
+| 1. Duyệt / từ chối tin kiểm duyệt | `--only quality` | "Chọn tất cả" ở tab Đề xuất duyệt gồm cả **tin chờ duyệt cũ của bộ demo lớn** (không có `[Kịch bản]`). Tin đó bị duyệt thì không dựng lại; khi tập, bỏ chọn chúng trước khi duyệt hàng loạt. |
+| 2. Bật tự mời | `--only jobs` (trả lại lượt lời mời đã dùng cho tin kịch bản hôm nay) | |
+| 3. Nhận / từ chối lời mời | `--only jobs` | |
+| 4. Tự chuyển, tự đóng | `--only jobs` (phần kịch bản: chuyển 3, đóng 6) | Lượt này xét **mọi công ty**: ~181 hồ sơ tồn của bộ demo lớn (trên tin đã hết hạn) bị đóng theo. `prepare-demo` không mở lại; muốn giữ cảnh "đóng 187" thì phải hồi bằng script riêng (bản đã dùng ngày 01/12 nằm ở `.claude-workspace/scripts/restore-auto-closed-2026-12-01.ts`, không commit, nhận `--from` / `--to` theo giờ của lượt đóng). Cron 8h30 cũng đóng các hồ sơ này nếu server chạy qua giờ đó. |
+| 4. Nhắc hồ sơ chờ lâu | `--only jobs` (xoá thông báo nhắc tuần này) | |
+| 5. Email gộp việc phù hợp | `--only jobs` (mở lại mọi cặp đã gộp của ứng viên bộ demo lớn) | Số email phụ thuộc dữ liệu lúc bấm: email gộp bỏ tin đã hết hiển thị, đã ứng tuyển, đã được mời. Ứng viên của `simulate-inflow` không được mở lại (bị `--reset` xoá). |
+| 6. `simulate-inflow` | `simulate-inflow --reset` | |
+| 6. Sửa kỹ năng ứng viên trưng bày | Tự gỡ kỹ năng đã thêm trên trang hồ sơ | `prepare-demo` không đụng hồ sơ ứng viên. |
+| 7. Nhật ký | Không cần | Các dòng "Chạy ngay" của buổi tập vẫn nằm trong nhật ký; lọc theo ngày khi chiếu. |
+
+Nút "Chạy ngay" bấm lại cùng một lượt phải cách nhau 60 giây (`DEMO_RUN_NOW_COOLDOWN_SECONDS`).
+

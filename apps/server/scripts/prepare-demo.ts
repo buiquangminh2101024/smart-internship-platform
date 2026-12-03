@@ -15,12 +15,16 @@
 // còn lại chỉ đọc (hồ sơ, CV của ứng viên được dùng lại để tạo đơn trên tin kịch bản).
 //
 // Ghi thẳng bằng Prisma (không qua API) nên không đẩy realtime và không tạo job alert, thông báo.
+// Lần chạy đủ, `--only jobs` và `--reset` còn đưa ba lượt tự động về như chưa tập, để tập lại được:
+// - xoá thông báo nhắc tuần (tuần hiện tại, người nhận `@large-demo.local` / `@demo-scenario.local`);
+// - trả lại hạn mức lời mời hôm nay của Mây Xanh, đúng bằng số lời mời trên tin kịch bản tạo hôm nay;
+// - mở lại mọi cặp ứng viên–tin đã gộp email và nhắc thêm kỹ năng của ứng viên `@large-demo.local`.
 // A2 chấm bảng điểm của tin kịch bản ngay trong process này, bằng cùng hàm với job đêm 03:30
 // (như `rescore-match-scores --job`), và lưu embedding còn thiếu của tin.
 // Chỉ in số đếm, id và tiêu đề tin; không in tên hay email ứng viên.
 import { Prisma, PrismaClient, type ApplicationStatus } from "@prisma/client";
 import { SkillEmbeddingProvider } from "../src/infrastructure/skill-embedding-provider";
-import { effectiveRejectThreshold } from "../src/modules/application-automation/application-automation.policy";
+import { effectiveRejectThreshold, vnWeekKey, weeklyReminderDedupeKey } from "../src/modules/application-automation/application-automation.policy";
 import { ApplicationAutomationRepository } from "../src/modules/application-automation/application-automation.repository";
 import { autoRunRemaining } from "../src/modules/candidate-outreach/auto-outreach.policy";
 import { AutoOutreachRepository } from "../src/modules/candidate-outreach/auto-outreach.repository";
@@ -29,10 +33,16 @@ import {
   DEFAULT_POOL_MULTIPLIER,
   INVITATION_EXPIRY_DAYS,
 } from "../src/modules/candidate-outreach/candidate-outreach.config";
-import { autoDailyLimit, type OutreachUsage } from "../src/modules/candidate-outreach/candidate-outreach-rate-limit.service";
+import {
+  autoDailyLimit,
+  companyAutoDayKey,
+  companyDayKey,
+  type OutreachUsage,
+} from "../src/modules/candidate-outreach/candidate-outreach-rate-limit.service";
 import { CandidateOutreachService } from "../src/modules/candidate-outreach/candidate-outreach.service";
 import { CandidateMatchProfileLoader } from "../src/modules/job-matching/candidate-match-profile.loader";
 import { JobMatchProfileLoader } from "../src/modules/job-matching/job-match-profile.loader";
+import { OUTBOX_AGGREGATE_CANDIDATE, SKILLS_REMINDER_DEDUPE_PREFIX } from "../src/modules/job-alerts/job-alert.service";
 import { HYBRID_WEIGHTS_V2, RULE_WEIGHTS_V1 } from "../src/modules/job-matching/job-matching.config";
 import { MatchEmbeddingRepository } from "../src/modules/job-matching/match-embedding.repository";
 import { MatchEmbeddingService } from "../src/modules/job-matching/match-embedding.service";
@@ -149,6 +159,13 @@ const autoOutreachRepository = new AutoOutreachRepository({ prisma });
 const automationRepository = new ApplicationAutomationRepository({ prisma });
 
 const now = new Date();
+
+/** Nạp Redis khi cần (import là mở kết nối), đóng ở cuối `main`. */
+let redisClient: (typeof import("../src/infrastructure/redis"))["redis"] | null = null;
+async function getRedis() {
+  if (!redisClient) redisClient = (await import("../src/infrastructure/redis")).redis;
+  return redisClient;
+}
 const daysAgo = (days: number, from: Date = now) => new Date(from.getTime() - days * DAY_MS);
 const daysLater = (days: number, from: Date = now) => new Date(from.getTime() + days * DAY_MS);
 const vnDate = (date: Date | null | undefined) => (date ? date.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—");
@@ -339,6 +356,124 @@ async function reset(dryRun: boolean, scope: "all" | "jobs" | "quality" = "all")
     await tx.company.deleteMany({ where: { id: { in: companyIds } } });
   }, { timeout: 120_000 });
   console.log("Đã xoá dữ liệu kịch bản cũ.");
+}
+
+// ─── Nhắc tuần ──────────────────────────────────────────────────────────────
+
+/**
+ * `dedupeKey` nhắc tuần của tuần hiện tại cho mọi người nhận thuộc bộ demo. Dựng bằng chính
+ * `weeklyReminderDedupeKey` của lượt nhắc nên luôn khớp khoá lượt nhắc tạo ra (kể cả cách tính tuần
+ * theo giờ Việt Nam). Chỉ lấy NTD có email demo: thông báo của tài khoản khác không bị đụng.
+ */
+async function demoWeeklyReminderKeys(companyId?: string): Promise<string[]> {
+  const employers = await prisma.employer.findMany({
+    where: {
+      ...(companyId ? { companyId } : {}),
+      OR: [{ user: { email: { endsWith: `@${LARGE_DEMO_DOMAIN}` } } }, { user: { email: { endsWith: `@${SCENARIO_DOMAIN}` } } }],
+    },
+    select: { userId: true, companyId: true },
+  });
+  return employers.map((employer) => weeklyReminderDedupeKey(employer.companyId, employer.userId, now));
+}
+
+/**
+ * Lượt nhắc chống trùng bằng `notifications.dedupeKey` (một thông báo mỗi công ty + người nhận + tuần),
+ * nên bấm lần hai trong tuần ra 0. Xoá các thông báo đó (cùng dòng outbox email) để lượt nhắc kế tiếp
+ * gửi lại. Không đụng tuần khác.
+ */
+async function resetWeeklyReminder(dryRun: boolean): Promise<void> {
+  const keys = await demoWeeklyReminderKeys();
+  const notifications = await prisma.notification.findMany({ where: { dedupeKey: { in: keys } }, select: { id: true } });
+  const ids = notifications.map((notification) => notification.id);
+  console.log(`Nhắc tuần (tuần từ ${vnWeekKey(now)}): ${ids.length} thông báo đã gửi cho NTD bộ demo`);
+  if (dryRun || ids.length === 0) return;
+  await prisma.$transaction(async (tx) => {
+    await tx.outboxEvent.deleteMany({ where: { aggregateId: { in: ids } } });
+    await tx.notification.deleteMany({ where: { id: { in: ids } } });
+  });
+  console.log("Đã xoá, nút nhắc tuần gửi lại được.");
+}
+
+/**
+ * Trả lại hạn mức lời mời hôm nay (Redis, theo ngày UTC) của Mây Xanh, đúng bằng số lời mời trên tin
+ * kịch bản tạo hôm nay — gọi TRƯỚC `reset` (reset xoá các lời mời đó). Lời mời cho tin khác vẫn được
+ * tính. Lời mời tay cho ứng viên trưng bày (A4) ghi thẳng DB, ngày hôm qua, không tăng bộ đếm nên
+ * không bị trừ. Hôm qua tập thì khoá hôm qua tự hết hạn, không cần trả.
+ */
+async function giveBackOutreachQuota(dryRun: boolean): Promise<void> {
+  const day = now.toISOString().slice(0, 10);
+  const where = {
+    createdAt: { gte: new Date(`${day}T00:00:00Z`) },
+    jobPost: { companyId: MAY_XANH_COMPANY_ID, title: { startsWith: SCENARIO_PREFIX } },
+  };
+  const [total, auto] = await Promise.all([
+    prisma.candidateOutreachInvitation.count({ where }),
+    prisma.candidateOutreachInvitation.count({ where: { ...where, source: "AUTO" } }),
+  ]);
+  const usage = await readUsage();
+  if (!usage) {
+    console.log("Hạn mức lời mời: không đọc được Redis, bỏ qua phần trả lại.");
+    return;
+  }
+  console.log(
+    `Hạn mức lời mời hôm nay (Mây Xanh): đã dùng ${usage.total} (tự động ${usage.auto});`
+      + ` trả lại ${total} (tự động ${auto}) — lời mời trên tin kịch bản tạo hôm nay`,
+  );
+  if (dryRun || total === 0) return;
+  const redis = await getRedis();
+  const giveBack = async (key: string, used: number, count: number) => {
+    // KEEPTTL: giữ hạn 2 ngày của bộ đếm. Không xuống dưới 0.
+    if (count > 0 && used > 0) await redis.set(key, String(Math.max(0, used - count)), "KEEPTTL");
+  };
+  await giveBack(companyDayKey(MAY_XANH_COMPANY_ID, day), usage.total, total);
+  await giveBack(companyAutoDayKey(MAY_XANH_COMPANY_ID, day), usage.auto, auto);
+  console.log("Đã trả lại lượt lời mời.");
+}
+
+/**
+ * Email gộp chỉ lấy dòng `job_alerts` có `emailedAt IS NULL`; nhắc thêm kỹ năng chống trùng bằng
+ * thông báo `dedupeKey` = tiền tố + id ứng viên (một lần cho mỗi ứng viên). Với ứng viên bộ demo lớn:
+ * đặt lại `emailedAt` của MỌI dòng đã xét (bộ demo chỉ có vài trăm dòng; email gộp tự bỏ tin đã hết
+ * hiển thị, đã ứng tuyển, đã được mời), xoá email gộp còn chờ gửi trong outbox và thông báo nhắc kỹ
+ * năng (cùng email của nó), để nút "Email gộp việc phù hợp, nhắc thêm kỹ năng" chạy lại được.
+ * Không giới hạn theo ngày: dòng của bộ demo lớn được xét lần cuối ở các buổi tập trước, mốc
+ * "từ hôm qua" sẽ không mở lại được gì (kiểm 03/12).
+ */
+async function resetJobAlertDigest(dryRun: boolean): Promise<void> {
+  const candidates = await prisma.candidate.findMany({
+    where: { user: { email: { endsWith: `@${LARGE_DEMO_DOMAIN}` } } },
+    select: { id: true },
+  });
+  const candidateIds = candidates.map((candidate) => candidate.id);
+  const alertWhere = { candidateId: { in: candidateIds }, emailedAt: { not: null } };
+  // Email đã gửi / đã bỏ qua là lịch sử, giữ lại; chỉ xoá email còn chờ để không gửi thư cũ.
+  const digestWhere = {
+    aggregateType: OUTBOX_AGGREGATE_CANDIDATE,
+    aggregateId: { in: candidateIds },
+    status: "PENDING" as const,
+    payload: { path: ["notificationType"], equals: "JOB_ALERT" },
+  };
+  const reminders = await prisma.notification.findMany({
+    where: { dedupeKey: { in: candidateIds.map((id) => `${SKILLS_REMINDER_DEDUPE_PREFIX}${id}`) } },
+    select: { id: true },
+  });
+  const reminderIds = reminders.map((reminder) => reminder.id);
+  const [alerts, digests] = await Promise.all([
+    prisma.jobAlert.count({ where: alertWhere }),
+    prisma.outboxEvent.count({ where: digestWhere }),
+  ]);
+  console.log(
+    `Email gộp (ứng viên @${LARGE_DEMO_DOMAIN}): ${alerts} cặp ứng viên–tin đã xét, ${digests} email gộp đang chờ gửi,`
+      + ` ${reminderIds.length} thông báo nhắc thêm kỹ năng`,
+  );
+  if (dryRun || alerts + digests + reminderIds.length === 0) return;
+  await prisma.$transaction(async (tx) => {
+    await tx.jobAlert.updateMany({ where: alertWhere, data: { emailedAt: null } });
+    await tx.outboxEvent.deleteMany({ where: digestWhere });
+    await tx.outboxEvent.deleteMany({ where: { aggregateId: { in: reminderIds } } });
+    await tx.notification.deleteMany({ where: { id: { in: reminderIds } } });
+  }, { timeout: 60_000 });
+  console.log("Đã mở lại, nút email gộp chạy lại được.");
 }
 
 // ─── A1 — Làm mới hạn tin ───────────────────────────────────────────────────
@@ -603,14 +738,11 @@ interface Check {
 
 async function readUsage(): Promise<OutreachUsage | null> {
   // Hạn mức lời mời/ngày đếm ở Redis (CandidateOutreachRateLimitService), chỉ đọc.
-  const { redis } = await import("../src/infrastructure/redis");
   const { CandidateOutreachRateLimitService } = await import("../src/modules/candidate-outreach/candidate-outreach-rate-limit.service");
   try {
-    return await new CandidateOutreachRateLimitService({ redis }).getUsage(MAY_XANH_COMPANY_ID);
+    return await new CandidateOutreachRateLimitService({ redis: await getRedis() }).getUsage(MAY_XANH_COMPANY_ID);
   } catch {
     return null;
-  } finally {
-    redis.disconnect();
   }
 }
 
@@ -695,6 +827,17 @@ async function readinessChecks(days: number): Promise<Check[]> {
       GROUP BY r."candidateId" HAVING COUNT(*) >= 10) x
   `);
   add({ ok: true, item: "A2 ứng viên chạm trần", detail: `${capped?.n ?? 0} ứng viên đã nhận đủ 10 lời mời hôm nay (bị bỏ qua khi tự mời)` });
+  const [digest] = await prisma.$queryRaw<Array<{ pairs: number; candidates: number }>>(Prisma.sql`
+    SELECT COUNT(*)::int AS "pairs", COUNT(DISTINCT a."candidateId")::int AS "candidates"
+    FROM job_alerts a JOIN candidates c ON c."id" = a."candidateId" JOIN users u ON u."id" = c."userId"
+    WHERE a."emailedAt" IS NULL AND u."email" LIKE ${`%@${LARGE_DEMO_DOMAIN}`}
+  `);
+  add({
+    ok: (digest?.pairs ?? 0) > 0,
+    item: "Email gộp (0.5)",
+    detail: `${digest?.pairs ?? 0} cặp ứng viên–tin chờ gộp, của ${digest?.candidates ?? 0} ứng viên bộ demo lớn`,
+    fix: "Chạy lại --only jobs (mở lại email gộp đã xét); vẫn 0 thì chạy simulate-inflow để có cặp mới",
+  });
 
   // A4 — đơn trên tin đang tuyển chỉ nằm ở tin Backend kịch bản (tin đang tuyển có nhiều đơn nhất).
   const backend = [...openJobs].sort((a, b) => b._count.applications - a._count.applications)[0];
@@ -733,6 +876,15 @@ async function readinessChecks(days: number): Promise<Check[]> {
       ? `Mây Xanh: ${backlog.pendingStale} Chờ duyệt và ${backlog.reviewingStale} Đang xem xét đứng yên > 7 ngày, ${backlog.closingSoon} sắp tự đóng`
       : "Mây Xanh không có hồ sơ tồn",
     fix: "Chạy lại --only jobs",
+  });
+  const reminded = await prisma.notification.count({ where: { dedupeKey: { in: await demoWeeklyReminderKeys(MAY_XANH_COMPANY_ID) } } });
+  add({
+    ok: reminded === 0,
+    item: "A4 lượt nhắc tuần này",
+    detail: reminded === 0
+      ? `Mây Xanh chưa được nhắc trong tuần từ ${vnDate(new Date(`${vnWeekKey(now)}T00:00:00+07:00`))}`
+      : `Mây Xanh đã có ${reminded} thông báo nhắc tuần này, bấm nhắc sẽ ra 0`,
+    fix: "Chạy lại --only jobs (xoá thông báo nhắc tuần này)",
   });
   const invitations = await prisma.candidateOutreachInvitation.count({
     where: { status: "PENDING", expiresAt: { gt: now }, jobPost: { title: { startsWith: SCENARIO_PREFIX } }, candidate: { user: { email: SHOWCASE_CANDIDATE_EMAIL } } },
@@ -784,6 +936,13 @@ async function buildJobs(dryRun: boolean): Promise<void> {
   await buildApplications(mayXanh, { backendId, byKey }, dryRun);
 }
 
+/** Đưa các lượt tự động về như chưa tập: hạn mức lời mời, nhắc tuần, email gộp. */
+async function resetAutomationRuns(dryRun: boolean): Promise<void> {
+  await giveBackOutreachQuota(dryRun);
+  await resetWeeklyReminder(dryRun);
+  await resetJobAlertDigest(dryRun);
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   if (process.env.NODE_ENV === "production") fail("NODE_ENV=production — script dữ liệu kịch bản không chạy trên production");
@@ -794,12 +953,15 @@ async function main(): Promise<void> {
     return;
   }
   if (args.mode === "reset") {
+    await resetAutomationRuns(args.dryRun);
     await reset(args.dryRun);
     return;
   }
   if (args.dryRun) console.log("--dry-run: chỉ đọc, không ghi.\n");
 
   const run = (part: Part) => args.only === null || args.only === part;
+  // Trả lại lượt trước khi `reset` xoá lời mời kịch bản (phải đếm chúng trước).
+  if (args.only === null || args.only === "jobs") await resetAutomationRuns(args.dryRun);
   if (args.only === null) await reset(args.dryRun);
   else if (args.only === "jobs" || args.only === "quality") await reset(args.dryRun, args.only);
   if (run("expiry")) await extendExpiry(args.days, args.dryRun);
@@ -822,5 +984,6 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
+    redisClient?.disconnect();
     await prisma.$disconnect();
   });

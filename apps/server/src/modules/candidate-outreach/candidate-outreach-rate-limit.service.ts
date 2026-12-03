@@ -81,10 +81,11 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function companyDayKey(companyId: string, day: string): string {
+/** Export cho `scripts/prepare-demo.ts` (trả lại lượt đã dùng cho dữ liệu kịch bản). */
+export function companyDayKey(companyId: string, day: string): string {
   return `candidate-outreach-quota:company:${companyId}:day:${day}`;
 }
 
-function companyAutoDayKey(companyId: string, day: string): string {
+export function companyAutoDayKey(companyId: string, day: string): string {
   return `candidate-outreach-quota:company:${companyId}:auto:day:${day}`;
 }
