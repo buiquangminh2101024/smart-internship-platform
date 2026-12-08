@@ -1,0 +1,75 @@
+# AD-35 (Phase 14): chạy server + web + nginx cho bản demo (EC2) hoặc bản dự phòng trên laptop.
+# Compose dev (docker-compose.yaml + nginx/nginx.conf) giữ nguyên, không dùng chung file.
+#
+# Chạy (từ gốc repo):
+#   docker compose -f infra/docker-compose.prod.yaml up -d --build
+# Biến cho chính compose (đặt trong shell hoặc file infra/.env, không phải env của app):
+#   ENV_FILE                       file env của server, mặc định ../.env.production
+#   HTTP_PORT                      cổng ngoài của nginx, mặc định 80
+#   NEXT_PUBLIC_API_URL            build arg của web, ví dụ https://minhbq.internhub.top/api
+#   NEXT_PUBLIC_GOOGLE_CLIENT_ID   build arg của web
+
+name: sip
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: apps/server/Dockerfile
+    image: sip-server:local
+    env_file: ${ENV_FILE:-../.env.production}
+    # Ghi đè env_file: đường dẫn trong container, cổng cố định nginx trỏ tới.
+    environment:
+      PORT: "4000"
+      EMBEDDING_MODEL_CACHE_DIR: /cache/models
+      TESSERACT_CACHE_DIR: /cache/tesseract
+    volumes:
+      - model-cache:/cache/models
+      - tesseract-cache:/cache/tesseract
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging: *logging
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost/api}
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+    image: sip-web:local
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - server
+      - web
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  model-cache:
+  tesseract-cache:

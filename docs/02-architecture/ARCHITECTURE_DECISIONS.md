@@ -1396,3 +1396,33 @@ Phần xoá phiên khi chat hết hạn của chatbot (`lib/support-chat-stream.
 - Cờ "đang chạy" nằm trong bộ nhớ: khởi động lại server giữa lượt thì lượt mất, cờ tự hết; thời gian chờ ở Redis vẫn còn tới hết hạn.
 
 **Ảnh hưởng:** `packages/shared-types` (nhóm audit, kiểu API), `audit-log.actions.ts`, `audit-log.dto.ts`, `audit-log.service.ts` (thứ tự nhóm), `shared/config/env.ts`, `.env.example`, `main.ts`; web: `lib/audit-activity.ts`, `ActivityLegendDialog.tsx`, `globals.css` (token), `AutomationStatusPanel` / khối mới trên dashboard Admin.
+
+## AD-35 — Triển khai demo lên một máy EC2 chạy docker compose; dịch vụ dữ liệu giữ ở nhà cung cấp managed hiện có; gửi email qua Gmail SMTP bằng adapter mới
+
+**Ngày:** 2026-12-07 · **Phase liên quan:** Phase 14 (`docs/06-backend/phase-14-deployment/PLAN.md`, Q1–Q8).
+
+> **Trạng thái: ĐÃ CHỐT (chủ dự án 2026-12-07), đang triển khai.**
+
+**Bối cảnh:** cần bản demo truy cập công khai có HTTPS cho buổi bảo vệ 23/12/2026; còn credit AWS; ngân sách nhỏ; khoảng 2 tuần. Repo chưa có Dockerfile; compose dev chỉ chạy Nginx trỏ về server/web trên host. Resend gửi từ `@resend.dev` chỉ tới được email của chủ tài khoản Resend, nên OTP trên bản deploy không tới người dùng khác.
+
+**Quyết định:**
+
+1. **Một EC2 t3.medium** (ap-southeast-1, cùng vùng với Neon và Redis Cloud) trong VPC riêng, chạy `server`, `web`, `nginx` bằng docker compose (`infra/docker-compose.prod.yaml`, `restart: unless-stopped`, healthcheck). Image dùng `node:24-bookworm-slim` (Debian, không Alpine để tránh lỗi binary của Prisma và onnxruntime; cùng major với máy dev).
+2. **Dữ liệu giữ nguyên nhà cung cấp:** Neon (dùng chung database dev), Redis Cloud, Cloudinary. Không chuyển sang RDS/ElastiCache/S3.
+3. **HTTPS bằng Let's Encrypt** (certbot trên host, xác minh webroot), tên miền `minhbq.internhub.top`.
+4. **Email qua Gmail SMTP:** adapter mới `SmtpEmailSender` (dependency `nodemailer`) sau port `EmailSender` sẵn có, chọn bằng `EMAIL_PROVIDER` (`resend` | `smtp`, mặc định `resend` để dev không đổi hành vi). Adapter SMTP **không gửi** tới địa chỉ thuộc tên miền dành riêng cho thử nghiệm (`.local`, `.test`, `.invalid`, `.example`, `example.com/.org/.net` — RFC 2606/6761), chỉ ghi log và coi như đã gửi, để dữ liệu giả không làm cạn hạn mức Gmail. `NODE_ENV=production` chỉ bắt buộc khoá của nhà cung cấp đang chọn.
+5. **Tự khởi động lại:** Docker restart policy (tiến trình) + EC2 Simplified Automatic Recovery và CloudWatch Alarm `StatusCheckFailed_Instance` → Reboot (máy ảo). **Giám sát:** CloudWatch Agent (RAM, ổ đĩa, log container), một dashboard.
+6. **CI/CD:** GitHub Actions — CI chạy thêm unit test; CD build image lên GHCR rồi SSH vào EC2 `docker compose pull/up`, chỉ từ `main`, tắt trigger push từ 20/12.
+7. **Nút "Chạy ngay" (AD-34)** bật/tắt bằng script `infra/scripts/demo-run-now.sh on|off` (sửa `.env.production`, khởi động lại container `server`), không sửa code.
+
+**Không chọn:** ALB/Auto Scaling (một máy thì không có gì để cân bằng; nhiều máy cần sticky session và Socket.IO Redis adapter, là thay đổi kiến trúc); ECS/EKS (phức tạp quá mức cho một bản demo); RDS/ElastiCache/S3 (đã có dịch vụ managed chạy ổn, chuyển sang tốn credit và công); CodePipeline/CodeDeploy (GitHub Actions đủ dùng và gần repo hơn); Resend với tên miền riêng (cần quyền sửa DNS của tên miền công ty cấp cho bản ghi DKIM/SPF).
+
+**Hệ quả:**
+
+- Một điểm lỗi duy nhất là máy EC2, được giảm nhẹ bằng auto recovery và bản compose chạy được trên laptop (dự phòng hôm bảo vệ).
+- Image web gắn với tên miền: `NEXT_PUBLIC_*` inline lúc build, đổi tên miền phải build lại.
+- Compose và `nginx.conf` dev giữ nguyên; production dùng file riêng (`docker-compose.prod.yaml`, `nginx.prod.conf`).
+- Bản demo và máy dev dùng chung một database: migration hay script dữ liệu chạy từ laptop ảnh hưởng ngay bản demo; cron chạy ở cả hai nơi nếu cùng bật.
+- Gmail giới hạn khoảng 500 người nhận/ngày; đủ cho demo nhờ luật bỏ qua địa chỉ giả.
+
+**Ảnh hưởng:** file mới `.dockerignore`, `apps/server/Dockerfile`, `apps/web/Dockerfile`, `infra/docker-compose.prod.yaml`, `infra/nginx/nginx.prod.conf`, `infra/scripts/demo-run-now.sh`, `.env.production.example`, `apps/server/src/infrastructure/smtp-email-sender.ts`, `apps/server/src/shared/email/reserved-email-domains.ts`; sửa `apps/server/src/shared/config/env.ts`, `apps/server/src/container.ts`, `apps/server/package.json` (`nodemailer`), `.env.example`, `.github/workflows/ci.yml`.

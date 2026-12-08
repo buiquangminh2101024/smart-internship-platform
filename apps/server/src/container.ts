@@ -11,6 +11,7 @@ import { RedisOtpStore } from "./infrastructure/redis-otp-store";
 import { WorkerPasswordHasher } from "./infrastructure/worker-password-hasher";
 import { ResendEmailSender } from "./infrastructure/resend-email-sender";
 import { ConsoleEmailSender } from "./infrastructure/console-email-sender";
+import { SmtpEmailSender } from "./infrastructure/smtp-email-sender";
 import { NoopRealtimeNotifier } from "./infrastructure/noop-realtime-notifier";
 import { SocketIoRealtimeNotifier } from "./infrastructure/socket-realtime-notifier";
 import { GoogleAuthClient } from "./infrastructure/google-auth-client";
@@ -29,6 +30,7 @@ import { CatalogRateLimitService } from "./modules/shared/catalog-rate-limit.ser
 import { CatalogSuggestionNotifier } from "./modules/shared/catalog-suggestion-notifier.service";
 import { logger, type Logger } from "./shared/logger";
 import { config } from "./shared/config/env";
+import { selectEmailSender } from "./shared/config/email-provider";
 import type { RateLimiter } from "./shared/ports/RateLimiter";
 import type { TokenBlacklist } from "./shared/ports/TokenBlacklist";
 import type { AccountSuspensionStore } from "./shared/ports/AccountSuspensionStore";
@@ -113,9 +115,13 @@ export function buildContainer(): AwilixContainer<Cradle> {
     // asFunction: chế độ PROXY của awilix sẽ báo lỗi nếu constructor đọc các tuỳ chọn
     // không đăng ký (createWorker, poolSize, timeoutMs).
     passwordHasher: asFunction((cradle: Cradle) => new WorkerPasswordHasher({ logger: cradle.logger })).singleton(),
-    emailSender: config.DEV_SKIP_EMAIL_SENDING
-      ? asClass(ConsoleEmailSender).singleton()
-      : asClass(ResendEmailSender).singleton(),
+    // AD-35: DEV_SKIP_EMAIL_SENDING ⇒ console; còn lại theo EMAIL_PROVIDER (resend | smtp).
+    emailSender: {
+      console: asClass(ConsoleEmailSender).singleton(),
+      resend: asClass(ResendEmailSender).singleton(),
+      // asFunction: chế độ PROXY của awilix báo lỗi nếu constructor đọc tuỳ chọn không đăng ký (createTransport).
+      smtp: asFunction((cradle: Cradle) => new SmtpEmailSender({ config: cradle.config, logger: cradle.logger })).singleton(),
+    }[selectEmailSender(config)],
     // realtimeNotifier KHÔNG đăng ký ở đây: phụ thuộc instance Socket.IO tạo
     // lúc runtime — xem registerRealtime() bên dưới, gọi từ main.ts.
     googleAuthClient: asClass(GoogleAuthClient).singleton(),

@@ -1,0 +1,19 @@
+# AD-35 (Phase 14): build context là gốc repo cho cả apps/server/Dockerfile và apps/web/Dockerfile.
+**/node_modules
+**/.next
+**/dist
+**/*.tsbuildinfo
+# Mọi file env (kể cả apps/web/.env.local do sync-env sinh ra): bí mật không vào image.
+# Server nhận env qua env_file của compose; web nhận NEXT_PUBLIC_* qua build arg.
+**/.env*
+.git
+.github
+.claude
+.claude-workspace
+docs
+infra
+apps/server/tests
+apps/server/scripts
+**/README.md
+**/AGENTS.md
+**/CLAUDE.md

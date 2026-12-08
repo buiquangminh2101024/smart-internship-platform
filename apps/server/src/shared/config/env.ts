@@ -2,6 +2,7 @@ import path from "node:path";
 import dotenv from "dotenv";
 import { z } from "zod";
 import { DURATION_PATTERN } from "./duration";
+import { missingEmailProviderKeys } from "./email-provider";
 
 // Repo giữ một .env duy nhất ở root (xem .env.example). npm workspaces chạy
 // script này với cwd = apps/server, nên root .env nằm ở "../../.env".
@@ -41,6 +42,21 @@ const baseSchema = z.object({
     (value) => (typeof value === "string" ? value === "true" : value),
     z.boolean().default(false),
   ),
+
+  // Cách gửi email (AD-35): resend (mặc định, dev giữ hành vi cũ) | smtp (Gmail + App
+  // Password trên bản deploy). DEV_SKIP_EMAIL_SENDING=true vẫn thắng cả hai.
+  EMAIL_PROVIDER: z.enum(["resend", "smtp"]).default("resend"),
+  SMTP_HOST: z.string().min(1).default("smtp.gmail.com"),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  // true = TLS ngay từ đầu (cổng 465); false = STARTTLS (cổng 587).
+  SMTP_SECURE: z.preprocess(
+    (value) => (typeof value === "string" ? value === "true" : value),
+    z.boolean().default(true),
+  ),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  // Ví dụ "InternHub <internhub.demo@gmail.com>" — Gmail chỉ cho gửi từ chính tài khoản SMTP_USER.
+  SMTP_FROM: z.string().optional(),
 
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
@@ -174,17 +190,12 @@ const baseSchema = z.object({
   DEMO_RUN_NOW_COOLDOWN_SECONDS: z.coerce.number().int().min(0).default(60),
 });
 
-// Resend/Google chỉ optional khi OTP_HARDCODE=true hoặc DEV_SKIP_EMAIL_SENDING=true
-// (dev bypass gửi email thật). Ở production luôn bắt buộc phải có đủ để OTP
-// thật + Google OAuth hoạt động.
+// Khoá email (của EMAIL_PROVIDER đang chọn) chỉ optional khi OTP_HARDCODE=true hoặc
+// DEV_SKIP_EMAIL_SENDING=true (dev bypass gửi email thật). Ở production luôn bắt buộc
+// phải có đủ để OTP thật + Google OAuth hoạt động.
 const envSchema = baseSchema.superRefine((data, ctx) => {
-  const requireInProd = data.NODE_ENV === "production" || (!data.OTP_HARDCODE && !data.DEV_SKIP_EMAIL_SENDING);
-
-  if (requireInProd && !data.RESEND_API_KEY) {
-    ctx.addIssue({ code: "custom", path: ["RESEND_API_KEY"], message: "RESEND_API_KEY is required" });
-  }
-  if (requireInProd && !data.RESEND_FROM_EMAIL) {
-    ctx.addIssue({ code: "custom", path: ["RESEND_FROM_EMAIL"], message: "RESEND_FROM_EMAIL is required" });
+  for (const key of missingEmailProviderKeys(data)) {
+    ctx.addIssue({ code: "custom", path: [key], message: `${key} is required when EMAIL_PROVIDER=${data.EMAIL_PROVIDER}` });
   }
   if (data.NODE_ENV === "production" && !data.GOOGLE_CLIENT_ID) {
     ctx.addIssue({ code: "custom", path: ["GOOGLE_CLIENT_ID"], message: "GOOGLE_CLIENT_ID is required" });

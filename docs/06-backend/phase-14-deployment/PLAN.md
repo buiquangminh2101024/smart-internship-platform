@@ -1,6 +1,6 @@
 # Phase 14 — Triển khai lên AWS cho buổi bảo vệ
 
-**Trạng thái: ĐÃ LẬP KẾ HOẠCH (2026-12-07). Đã chốt toàn bộ Q1–Q8 ngày 2026-12-07** (tên miền `minhbq.internhub.top`, dùng chung database dev, `NODE_ENV=production` có thể tạm đổi, Gmail SMTP, EC2 t3.medium, deploy từ `main`, nút "Chạy ngay" bật/tắt bằng script). Chưa sửa code, chưa tạo tài nguyên AWS. Đã sửa dữ liệu một chỗ (xem H15).
+**Trạng thái: ĐÃ LẬP KẾ HOẠCH (2026-12-07). Đã chốt toàn bộ Q1–Q8 ngày 2026-12-07** (tên miền `minhbq.internhub.top`, dùng chung database dev, `NODE_ENV=production` có thể tạm đổi, Gmail SMTP, EC2 t3.medium, deploy từ `main`, nút "Chạy ngay" bật/tắt bằng script). Đã sửa dữ liệu một chỗ (xem H15). **Tiến độ:** bước 0, 1 xong (2026-12-07): build được cả hai image trên laptop; chủ dự án đã kiểm đăng nhập, nhắn tin realtime, phân tích CV, chatbot, và tự khởi động lại (giết tiến trình từ ngoài Docker ⇒ `RestartCount` tăng, PID mới). Bước 1b xong phần code và unit test; còn kiểm gửi thật qua Gmail, chờ U4. Chưa tạo tài nguyên AWS.
 
 Liên quan: `docs/01-project/PROJECT_PHASES.md` Phase 14, `docs/06-backend/demo-scenarios/DEMO_SCRIPT.md` (kịch bản demo đã xong), `infra/docker-compose.yaml`, `infra/nginx/nginx.conf`, `.github/workflows/ci.yml`. Quyết định kiến trúc dự kiến: **AD-35** (viết vào `ARCHITECTURE_DECISIONS.md` sau khi duyệt plan, trước khi làm bước 1).
 
@@ -78,13 +78,14 @@ Mỗi bước tự kiểm được. Không sang bước sau khi bước trước
 ### Bước 1 — Đóng gói bằng Docker, chạy được trên laptop (1 ngày)
 File mới:
 - `.dockerignore` (gốc repo): bỏ `node_modules`, `.next`, `dist`, `.env*`, `.git`, `.claude-workspace`, `docs`.
-- `apps/server/Dockerfile`: multi-stage, `node:20-bookworm-slim` (Debian, không dùng Alpine để tránh lỗi binary của Prisma và onnxruntime). Stage build: `npm ci` theo workspace → build `shared-types` → `prisma generate` → `tsc`. Stage chạy: chỉ copy `dist`, `node_modules`, `prisma/`, chạy bằng user không phải root, `WORKDIR apps/server`, `CMD node dist/main.js`.
+- `apps/server/Dockerfile`: multi-stage, `node:24-bookworm-slim` (khi làm đổi từ 20 sang 24: Node 20 đã hết hỗ trợ từ 04/2026, máy dev chạy Node 24) (Debian, không dùng Alpine để tránh lỗi binary của Prisma và onnxruntime). Stage build: `npm ci` theo workspace → build `shared-types` → `prisma generate` → `tsc`. Stage chạy: chỉ copy `dist`, `node_modules` (giữ cả devDependencies để có `prisma` CLI chạy `migrate status/deploy` trong container), `prisma/`, `content/` (FAQ chatbot), chạy bằng user không phải root, `WORKDIR apps/server`, `CMD node dist/main.js`.
 - `apps/web/Dockerfile`: multi-stage; build arg `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID` ghi ra `apps/web/.env.local` rồi `next build`; stage chạy `next start -p 3000`. **Không** bật `output: "standalone"` để khỏi sửa `next.config.ts` (đổi lại image to hơn, chấp nhận được).
 - `infra/docker-compose.prod.yaml`: 3 service `server`, `web`, `nginx`; `restart: unless-stopped`; healthcheck `server` gọi health route; `env_file: ../.env.production`; volume `model-cache`, `tesseract-cache`; giới hạn log `json-file` (max-size 10m).
 - `infra/nginx/nginx.prod.conf`: chép các khối của `nginx.conf` (H2), đổi upstream sang `server:4000`/`web:3000`; bước này chỉ cổng 80, HTTPS thêm ở bước 4.
+- `infra/scripts/demo-run-now.sh on|off|status` (Q8): sửa `DEMO_RUN_NOW_ENABLED` rồi tạo lại container `server` (`up -d --no-deps`, vì `restart` không đọc lại `env_file`).
 - `.env.production.example`: danh sách biến cho production (không chứa giá trị thật). `.env.production` đã bị `.gitignore` chặn theo mẫu `.env*`; kiểm lại trước khi tạo.
 
-**Kiểm:** trên laptop, `docker compose -f infra/docker-compose.prod.yaml up --build`, mở `http://localhost`, đi các bước chính của `DEMO_SCRIPT.md`: đăng nhập, nhắn tin realtime giữa hai trình duyệt, phân tích CV (worker embedding + Tesseract), chatbot SSE. Kill container `server` thì nó tự lên lại. Bản này cũng là **phương án dự phòng** chạy local hôm bảo vệ.
+**Kiểm:** trên laptop, `docker compose -f infra/docker-compose.prod.yaml up --build`, mở `http://localhost`, đi các bước chính của `DEMO_SCRIPT.md`: đăng nhập, nhắn tin realtime giữa hai trình duyệt, phân tích CV (worker embedding + Tesseract), chatbot SSE. Giết tiến trình node của `server` **từ ngoài Docker** thì nó tự lên lại: `docker run --rm --privileged --pid=host alpine kill -9 $(docker inspect -f '{{.State.Pid}}' sip-server-1)`, rồi xem `RestartCount` tăng. **Không** dùng `docker kill`/`docker stop`: Docker coi đó là tắt chủ động và bỏ qua restart policy (kể cả `always`). Bản này cũng là **phương án dự phòng** chạy local hôm bảo vệ.
 
 ### Bước 1b — Gửi email qua Gmail SMTP (0,5 ngày)
 Thay đổi kiến trúc nhỏ (thêm adapter + dependency), ghi kèm vào AD-35.
@@ -95,6 +96,7 @@ Thay đổi kiến trúc nhỏ (thêm adapter + dependency), ghi kèm vào AD-35
 - `env.ts` (`superRefine`): khi `NODE_ENV=production` thì chỉ bắt buộc khoá của nhà cung cấp đang chọn: `EMAIL_PROVIDER=smtp` cần `SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`; `resend` cần `RESEND_*` như hiện tại.
 - `container.ts`: đăng ký `emailSender` theo `EMAIL_PROVIDER`. Không module nghiệp vụ nào phải sửa.
 - Unit test: chọn đúng adapter theo env; luật bỏ qua địa chỉ dành riêng; thiếu config thì ném lỗi; `superRefine` theo từng nhà cung cấp.
+- **Đã làm (2026-12-07):** luật bỏ qua ở `shared/email/reserved-email-domains.ts`; chọn adapter và khoá bắt buộc tách ra `shared/config/email-provider.ts` (`env.ts` đọc `process.env` ngay lúc import nên không test thẳng được); test ở `tests/unit/email/smtp-email-sender.test.ts` (12 test). Resend giữ nguyên, không áp luật bỏ qua (dev không đổi hành vi). Còn lại phần kiểm gửi thật, cần Gmail dự án (U4).
 
 **Kiểm:** `tsc` và `npm test` xanh. Trên laptop với `EMAIL_PROVIDER=smtp`: đăng ký bằng một email thật khác email dự án thì nhận được OTP; chạy `npm run job-alerts --workspace=apps/server` thì log ghi bỏ qua các địa chỉ `.local`, hộp thư Gmail dự án không có thư bị trả về.
 
@@ -135,7 +137,7 @@ Thay đổi kiến trúc nhỏ (thêm adapter + dependency), ghi kèm vào AD-35
 - **CloudWatch Agent**: số đo RAM, ổ đĩa; gửi log của 3 container lên CloudWatch Logs (giữ 7 ngày).
 - **Dashboard** `sip-demo`: CPU, RAM, mạng, ổ đĩa. Alarm RAM > 85% gửi email.
 
-**Kiểm:** `docker kill` container server thì tự lên lại trong vài giây; `sudo reboot` máy thì cả hệ thống tự chạy lại; dashboard có số liệu; log container xem được trên CloudWatch.
+**Kiểm:** `sudo kill -9 $(docker inspect -f '{{.State.Pid}}' sip-server-1)` thì container server tự lên lại trong vài giây (không dùng `docker kill`, xem bước 1); `sudo reboot` máy thì cả hệ thống tự chạy lại; dashboard có số liệu; log container xem được trên CloudWatch.
 
 ### Bước 7 — CI: chạy test trước khi build (0,5 ngày, cùng Phase 13)
 - `ci.yml`: thêm bước `npm test --workspace=apps/server` sau build. Nếu có unit test cần DB/Redis thật thì tách ra hoặc đánh dấu, **không** cho CI chạm vào Neon.
