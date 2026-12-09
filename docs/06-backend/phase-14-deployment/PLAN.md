@@ -61,8 +61,8 @@ Người dùng ──HTTPS──▶ <tên miền> (bản ghi A → Elastic IP)
 
 | # | Việc | Ghi chú |
 |---|---|---|
-| U1 | Kiểm tra **Billing → Credits**: số dư và ngày hết hạn. | Phải còn hạn tới sau 23/12. Không còn thì dừng, chuyển sang phương án demo local. |
-| U2 | Đăng nhập root, bật **MFA**, tạo **IAM user** riêng (có MFA) để làm việc hằng ngày. Tạo **AWS Budgets** ngưỡng $10, báo email ở 50/80/100%. | Làm trước mọi thứ khác. |
+| U1 | Kiểm tra **Billing → Credits**: số dư và ngày hết hạn. | **Đã kiểm (2026-12-08): còn $100, hết hạn 20/01/2027.** Chủ dự án muốn tiêu càng ít càng tốt: mục tiêu ≤ $35 cho cả đợt, tắt máy những ngày không dùng. |
+| U2 | Bật **MFA** cho root (**đã làm 2026-12-08**). Chủ dự án chọn **không tạo IAM user** (tài khoản một người): làm mọi việc bằng root có MFA, **không bao giờ tạo Access key cho root**. Tạo **AWS Budgets** dạng chi phí theo tháng, **$30/tháng**, **bỏ chọn Credits** (nếu tính credit thì chi phí luôn về $0, không bao giờ báo), báo email ở 50/80/100% thực tế và 100% dự báo. | Làm trước mọi thứ khác. Không gắn Budget action tự tắt EC2: có thể tắt máy giữa buổi bảo vệ. |
 | U3 | Nhắn công ty thực tập: (1) xin đồng ý cho dùng `minhbq.internhub.top` tới sau 23/12, bằng tin nhắn hoặc email; (2) hỏi ngày hết hạn của `internhub.top`; (3) sau bước 2 (đã có Elastic IP), nhờ họ sửa **bản ghi A** của `minhbq.internhub.top` trên iNET từ `103.75.185.25` sang Elastic IP. | Gửi (1), (2) ngay hôm nay. Không cần bản ghi DNS nào khác (email đi Gmail). Tới 09/12 chưa có trả lời thì tự mua tên miền, khoảng 100.000đ. |
 | U4 | Tạo một **Gmail riêng cho dự án** (không dùng Gmail cá nhân), bật xác minh 2 bước, tạo **App Password**. | App Password chỉ đặt trong `.env.production` trên EC2. |
 | U5 | Sau khi có tên miền: thêm `https://<tên miền>` vào Google Console (*Authorized JavaScript origins*, redirect URI nếu có); sửa URL return/IPN trên trang quản trị SePay (và VNPay/MoMo nếu dùng). | Mình sẽ đưa danh sách URL chính xác ở bước 5. |
