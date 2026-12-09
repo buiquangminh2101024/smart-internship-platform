@@ -135,6 +135,7 @@ Hướng dẫn chi tiết (đã làm 2026-12-09): [`STEP-4-DOMAIN-HTTPS.md`](STE
 **Kiểm:** đăng nhập Google chạy; một lượt thanh toán SePay sandbox đi trọn tới IPN và cập nhật gói; đăng ký bằng một email thật khác email dự án thì nhận được OTP.
 
 ### Bước 6 — Tự khởi động lại và giám sát (0,5 ngày)
+Hướng dẫn chi tiết: [`STEP-6-MONITORING.md`](STEP-6-MONITORING.md). Khi làm (2026-12-09): log container gửi lên CloudWatch bằng cách để agent đọc file `json-file` của Docker (không đổi log driver sang `awslogs`, để `docker compose logs` và bản chạy trên laptop giữ nguyên); compose gắn nhãn `svc` để lọc theo service. Cấu hình agent và dashboard ở `infra/cloudwatch/`. Thêm alarm thứ tư `CPUCreditBalance < 50`, vì máy ở chế độ credit Standard. Thử alarm bằng `aws cloudwatch set-alarm-state` trong CloudShell (không cần access key).
 - Tầng ứng dụng: đã có `restart: unless-stopped` + healthcheck (bước 1). Docker chỉ tự restart khi tiến trình thoát; container "unhealthy" mà không thoát thì không restart, chấp nhận giới hạn này và ghi rõ trong tài liệu.
 - Tầng máy ảo: kiểm **Simplified automatic recovery** đang bật (mặc định với t3); thêm **CloudWatch Alarm** `StatusCheckFailed_Instance` → hành động **Reboot**, kèm email qua SNS.
 - **CloudWatch Agent**: số đo RAM, ổ đĩa; gửi log của 3 container lên CloudWatch Logs (giữ 7 ngày).

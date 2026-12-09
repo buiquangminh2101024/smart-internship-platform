@@ -12,11 +12,14 @@
 
 name: sip
 
+# labels: svc -> mỗi dòng log json-file mang "attrs":{"svc":"<tên service>"}, để CloudWatch
+# Agent (bước 6, infra/cloudwatch/) gửi chung một log group mà vẫn lọc được theo service.
 x-logging: &logging
   driver: json-file
   options:
     max-size: "10m"
     max-file: "3"
+    labels: svc
 
 services:
   server:
@@ -24,6 +27,8 @@ services:
       context: ..
       dockerfile: apps/server/Dockerfile
     image: sip-server:local
+    labels:
+      svc: server
     env_file: ${ENV_FILE:-../.env.production}
     # Ghi đè env_file: đường dẫn trong container, cổng cố định nginx trỏ tới.
     environment:
@@ -50,6 +55,8 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost/api}
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
     image: sip-web:local
+    labels:
+      svc: web
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
@@ -61,6 +68,8 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
+    labels:
+      svc: nginx
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
