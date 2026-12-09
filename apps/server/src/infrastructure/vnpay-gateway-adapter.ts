@@ -17,9 +17,19 @@ interface VnpayConfig {
 
 const EXPIRE_MINUTES = 15;
 
-function formatVnpDate(date: Date): string {
+// Giờ Việt Nam cố định GMT+7, không có giờ mùa hè.
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * yyyyMMddHHmmss theo giờ Việt Nam (GMT+7) — VNPay đọc vnp_CreateDate/vnp_ExpireDate theo
+ * GMT+7. Không dùng getHours()/getDate(): các hàm đó theo múi giờ của máy chạy server,
+ * container chạy UTC sẽ gửi giờ sớm 7 tiếng và VNPay báo mã 15 "quá thời gian chờ thanh toán"
+ * (Phase 14, gặp trên EC2 ngày 2026-12-09).
+ */
+export function formatVnpDate(date: Date): string {
+  const vn = new Date(date.getTime() + VN_OFFSET_MS);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+  return `${vn.getUTCFullYear()}${pad(vn.getUTCMonth() + 1)}${pad(vn.getUTCDate())}${pad(vn.getUTCHours())}${pad(vn.getUTCMinutes())}${pad(vn.getUTCSeconds())}`;
 }
 
 // Tham khảo kỹ thuật (đọc trực tiếp source, không copy code):
