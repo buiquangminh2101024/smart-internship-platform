@@ -1409,13 +1409,13 @@ Phần xoá phiên khi chat hết hạn của chatbot (`lib/support-chat-stream.
 
 1. **Một EC2 t3.medium** (ap-southeast-1, cùng vùng với Neon và Redis Cloud) trong VPC riêng, chạy `server`, `web`, `nginx` bằng docker compose (`infra/docker-compose.prod.yaml`, `restart: unless-stopped`, healthcheck). Image dùng `node:24-bookworm-slim` (Debian, không Alpine để tránh lỗi binary của Prisma và onnxruntime; cùng major với máy dev).
 2. **Dữ liệu giữ nguyên nhà cung cấp:** Neon (dùng chung database dev), Redis Cloud, Cloudinary. Không chuyển sang RDS/ElastiCache/S3.
-3. **HTTPS bằng Let's Encrypt** (certbot trên host, xác minh webroot), tên miền `minhbq.internhub.top`.
+3. **HTTPS bằng Let's Encrypt** (certbot trên host, xác minh webroot), tên miền `minhbqinternhub.xyz` (công ty thực tập mua hộ ngày 2026-12-09, DNS ở iNET, chủ dự án tự quản lý bản ghi; thay cho tên miền phụ `minhbq.internhub.top` dự kiến ban đầu).
 4. **Email qua Gmail SMTP:** adapter mới `SmtpEmailSender` (dependency `nodemailer`) sau port `EmailSender` sẵn có, chọn bằng `EMAIL_PROVIDER` (`resend` | `smtp`, mặc định `resend` để dev không đổi hành vi). Adapter SMTP **không gửi** tới địa chỉ thuộc tên miền dành riêng cho thử nghiệm (`.local`, `.test`, `.invalid`, `.example`, `example.com/.org/.net` — RFC 2606/6761), chỉ ghi log và coi như đã gửi, để dữ liệu giả không làm cạn hạn mức Gmail. `NODE_ENV=production` chỉ bắt buộc khoá của nhà cung cấp đang chọn.
 5. **Tự khởi động lại:** Docker restart policy (tiến trình) + EC2 Simplified Automatic Recovery và CloudWatch Alarm `StatusCheckFailed_Instance` → Reboot (máy ảo). **Giám sát:** CloudWatch Agent (RAM, ổ đĩa, log container), một dashboard.
 6. **CI/CD:** GitHub Actions — CI chạy thêm unit test; CD build image lên GHCR rồi SSH vào EC2 `docker compose pull/up`, chỉ từ `main`, tắt trigger push từ 20/12.
 7. **Nút "Chạy ngay" (AD-34)** bật/tắt bằng script `infra/scripts/demo-run-now.sh on|off` (sửa `.env.production`, khởi động lại container `server`), không sửa code.
 
-**Không chọn:** ALB/Auto Scaling (một máy thì không có gì để cân bằng; nhiều máy cần sticky session và Socket.IO Redis adapter, là thay đổi kiến trúc); ECS/EKS (phức tạp quá mức cho một bản demo); RDS/ElastiCache/S3 (đã có dịch vụ managed chạy ổn, chuyển sang tốn credit và công); CodePipeline/CodeDeploy (GitHub Actions đủ dùng và gần repo hơn); Resend với tên miền riêng (cần quyền sửa DNS của tên miền công ty cấp cho bản ghi DKIM/SPF).
+**Không chọn:** ALB/Auto Scaling (một máy thì không có gì để cân bằng; nhiều máy cần sticky session và Socket.IO Redis adapter, là thay đổi kiến trúc); ECS/EKS (phức tạp quá mức cho một bản demo); RDS/ElastiCache/S3 (đã có dịch vụ managed chạy ổn, chuyển sang tốn credit và công); CodePipeline/CodeDeploy (GitHub Actions đủ dùng và gần repo hơn); Resend với tên miền riêng (cần thêm bản ghi DKIM/SPF và xác minh; Gmail SMTP không cần gì thêm).
 
 **Hệ quả:**
 

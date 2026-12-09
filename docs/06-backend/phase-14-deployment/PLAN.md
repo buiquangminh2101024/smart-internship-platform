@@ -1,6 +1,6 @@
 # Phase 14 — Triển khai lên AWS cho buổi bảo vệ
 
-**Trạng thái: ĐÃ LẬP KẾ HOẠCH (2026-12-07). Đã chốt toàn bộ Q1–Q8 ngày 2026-12-07** (tên miền `minhbq.internhub.top`, dùng chung database dev, `NODE_ENV=production` có thể tạm đổi, Gmail SMTP, EC2 t3.medium, deploy từ `main`, nút "Chạy ngay" bật/tắt bằng script). Đã sửa dữ liệu một chỗ (xem H15). **Tiến độ:** bước 0, 1 xong (2026-12-07): build được cả hai image trên laptop; chủ dự án đã kiểm đăng nhập, nhắn tin realtime, phân tích CV, chatbot, và tự khởi động lại (giết tiến trình từ ngoài Docker ⇒ `RestartCount` tăng, PID mới). Bước 1b xong phần code và unit test; còn kiểm gửi thật qua Gmail, chờ U4. Chưa tạo tài nguyên AWS.
+**Trạng thái: ĐÃ LẬP KẾ HOẠCH (2026-12-07). Đã chốt toàn bộ Q1–Q8 ngày 2026-12-07** (tên miền `minhbqinternhub.xyz` — đổi ngày 2026-12-09, xem Q1; dùng chung database dev, `NODE_ENV=production` có thể tạm đổi, Gmail SMTP, EC2 t3.medium, deploy từ `main`, nút "Chạy ngay" bật/tắt bằng script). Đã sửa dữ liệu một chỗ (xem H15). **Tiến độ:** bước 0, 1 xong (2026-12-07): build được cả hai image trên laptop; chủ dự án đã kiểm đăng nhập, nhắn tin realtime, phân tích CV, chatbot, và tự khởi động lại (giết tiến trình từ ngoài Docker ⇒ `RestartCount` tăng, PID mới). Bước 1b xong phần code và unit test; còn kiểm gửi thật qua Gmail, chờ U4. Bước 2 xong (2026-12-09): VPC `sip-vpc`, SG `sip-web-sg`, key `sip-key`, role `sip-ec2-role`, EC2 `sip-demo` t3.medium (credit Standard, termination protection), Elastic IP (`<EIP>`), Docker + swap 2GB (mirror EC2 của Ubuntu trả 503 lúc cài, chạy lại là được). Bước 3 xong (2026-12-09): clone nhánh `quang_minh`, `prisma migrate status` sạch, đăng nhập, nhắn tin realtime, phân tích CV, chatbot chạy trên `http://<EIP>`. **Tạm thời** dùng `EMAIL_PROVIDER=resend` + `OTP_HARDCODE=true` tới khi có Gmail dự án (U4). Chưa tạo tài nguyên AWS.
 
 Liên quan: `docs/01-project/PROJECT_PHASES.md` Phase 14, `docs/06-backend/demo-scenarios/DEMO_SCRIPT.md` (kịch bản demo đã xong), `infra/docker-compose.yaml`, `infra/nginx/nginx.conf`, `.github/workflows/ci.yml`. Quyết định kiến trúc dự kiến: **AD-35** (viết vào `ARCHITECTURE_DECISIONS.md` sau khi duyệt plan, trước khi làm bước 1).
 
@@ -63,7 +63,7 @@ Người dùng ──HTTPS──▶ <tên miền> (bản ghi A → Elastic IP)
 |---|---|---|
 | U1 | Kiểm tra **Billing → Credits**: số dư và ngày hết hạn. | **Đã kiểm (2026-12-08): còn $100, hết hạn 20/01/2027.** Chủ dự án muốn tiêu càng ít càng tốt: mục tiêu ≤ $35 cho cả đợt, tắt máy những ngày không dùng. |
 | U2 | Bật **MFA** cho root (**đã làm 2026-12-08**). Chủ dự án chọn **không tạo IAM user** (tài khoản một người): làm mọi việc bằng root có MFA, **không bao giờ tạo Access key cho root**. Tạo **AWS Budgets** dạng chi phí theo tháng, **$30/tháng**, **bỏ chọn Credits** (nếu tính credit thì chi phí luôn về $0, không bao giờ báo), báo email ở 50/80/100% thực tế và 100% dự báo. | Làm trước mọi thứ khác. Không gắn Budget action tự tắt EC2: có thể tắt máy giữa buổi bảo vệ. |
-| U3 | Nhắn công ty thực tập: (1) xin đồng ý cho dùng `minhbq.internhub.top` tới sau 23/12, bằng tin nhắn hoặc email; (2) hỏi ngày hết hạn của `internhub.top`; (3) sau bước 2 (đã có Elastic IP), nhờ họ sửa **bản ghi A** của `minhbq.internhub.top` trên iNET từ `103.75.185.25` sang Elastic IP. | Gửi (1), (2) ngay hôm nay. Không cần bản ghi DNS nào khác (email đi Gmail). Tới 09/12 chưa có trả lời thì tự mua tên miền, khoảng 100.000đ. |
+| U3 | Tên miền. | **Xong 2026-12-09:** công ty mua hộ `minhbqinternhub.xyz` (xem Q1). Chủ dự án tự thêm bản ghi A `@` và `www` → Elastic IP. |
 | U4 | Tạo một **Gmail riêng cho dự án** (không dùng Gmail cá nhân), bật xác minh 2 bước, tạo **App Password**. | App Password chỉ đặt trong `.env.production` trên EC2. |
 | U5 | Sau khi có tên miền: thêm `https://<tên miền>` vào Google Console (*Authorized JavaScript origins*, redirect URI nếu có); sửa URL return/IPN trên trang quản trị SePay (và VNPay/MoMo nếu dùng). | Mình sẽ đưa danh sách URL chính xác ở bước 5. |
 
@@ -101,6 +101,7 @@ Thay đổi kiến trúc nhỏ (thêm adapter + dependency), ghi kèm vào AD-35
 **Kiểm:** `tsc` và `npm test` xanh. Trên laptop với `EMAIL_PROVIDER=smtp`: đăng ký bằng một email thật khác email dự án thì nhận được OTP; chạy `npm run job-alerts --workspace=apps/server` thì log ghi bỏ qua các địa chỉ `.local`, hộp thư Gmail dự án không có thư bị trả về.
 
 ### Bước 2 — Dựng hạ tầng AWS (0,5 ngày, theo tài liệu từng bước)
+Hướng dẫn chi tiết (đã làm 2026-12-09): [`STEP-2-AWS-INFRASTRUCTURE.md`](STEP-2-AWS-INFRASTRUCTURE.md).
 - VPC riêng `sip-vpc` (10.0.0.0/16), 1 subnet công khai, Internet Gateway, route table.
 - Security Group: 80, 443 mở cho mọi nơi; 22 chỉ IP của bạn.
 - EC2 **t3.medium**, Ubuntu 24.04, 30GB gp3, key pair; **IAM role** cho máy với quyền `CloudWatchAgentServerPolicy`.
@@ -110,6 +111,7 @@ Thay đổi kiến trúc nhỏ (thêm adapter + dependency), ghi kèm vào AD-35
 **Kiểm:** SSH vào được; `docker run hello-world` chạy; từ máy khác chỉ thấy cổng 22, 80, 443.
 
 ### Bước 3 — Deploy tay lần đầu bằng IP (0,5 ngày)
+Hướng dẫn chi tiết (đã làm 2026-12-09): [`STEP-3-FIRST-DEPLOY.md`](STEP-3-FIRST-DEPLOY.md).
 - `git clone` trên EC2, tạo `.env.production` (chmod 600) với: `NODE_ENV` theo Q3, `DATABASE_URL` của **database dev** (Q2), `CORS_ORIGIN`, URL return/IPN, `DEMO_RUN_NOW_ENABLED` (Q8, bật/tắt bằng `infra/scripts/demo-run-now.sh on|off`), `OTP_HARDCODE=false`, `EMAIL_PROVIDER=smtp` + `SMTP_*` (U4), thư mục cache trỏ vào volume.
 - Kiểm `prisma migrate status`: database dev đã ở bản migration mới nhất thì không làm gì. Nếu thiếu thì chạy `prisma migrate deploy`. **Chỉ `migrate deploy`; không chạy `migrate dev` từ EC2, không bao giờ dùng `--shadow-database-url` trỏ vào database thật** (sự cố 28/09).
 - `docker compose -f infra/docker-compose.prod.yaml up -d --build`. Build ngay trên EC2: với 4GB RAM và swap thì `next build` chạy được. Đây cũng là cách kiểm Definition of Done "từ bản clone mới".
@@ -210,7 +212,7 @@ Thay đổi kiến trúc nhỏ (thêm adapter + dependency), ghi kèm vào AD-35
 
 Tất cả Q1–Q8 đã chốt ngày 2026-12-07.
 
-- **Q1 — Tên miền: ĐÃ CHỐT: `minhbq.internhub.top`** (tên miền phụ do công ty thực tập cấp). DNS của `internhub.top` nằm ở iNET (`ns1–3.inet.vn`), không sửa được từ trang hosting, nên công ty phải sửa bản ghi A giúp (U3). Bản ghi A hiện trỏ về `103.75.185.25` (hosting của công ty). Phương án dự phòng: tự mua tên miền nếu công ty không đồng ý hoặc chưa sửa kịp trước 10/12.
+- **Q1 — Tên miền: ĐỔI ngày 2026-12-09 sang `minhbqinternhub.xyz`** (tên miền riêng, công ty thực tập mua hộ, đăng ký 09/12/2026, hết hạn 09/12/2027; DNS ở iNET `ns1/ns2.inet.vn`, **chủ dự án tự sửa bản ghi** trong trang quản lý tên miền). Phương án ban đầu `minhbq.internhub.top` (tên miền phụ của công ty, phải nhờ công ty sửa DNS) không dùng nữa. Chứng chỉ Let's Encrypt cấp cho `minhbqinternhub.xyz` và `www.minhbqinternhub.xyz`; `www` chuyển về tên miền chính.
 - **Q2 — Database: ĐÃ CHỐT (2026-12-07): dùng chung database dev.** Dữ liệu chủ yếu là giả; email thật duy nhất của tổ chức ngoài đã đổi (H15). Rủi ro và cách giảm ở bảng Rủi ro.
 - **Q3 — `NODE_ENV`: ĐÃ CHỐT: `production` là mặc định.** Các chốt chặn dev bị cấm; thanh toán đi sandbox thật, demo bằng SePay; VNPay/MoMo vẫn phải có khoá (đã có khoá sandbox) nhưng bấm sẽ lỗi như hiện tại. Chủ dự án có thể **tạm chuyển sang `development`** khi cần thử một trường hợp riêng (ví dụ `DEV_SKIP_PAYMENT_GATEWAY`). `NODE_ENV` chỉ ảnh hưởng container `server` (đọc từ `.env.production`), image không đổi: sửa file rồi khởi động lại container `server`. Cách làm và lưu ý ghi trong `DEPLOYMENT.md` (bước 9); nhớ chuyển lại `production` trước buổi bảo vệ (đưa vào danh sách kiểm ngày 20/12 và 22/12).
 - **Q4 — Gửi email: ĐÃ CHỐT (2026-12-07): Gmail SMTP** (bước 1b). Không cần bản ghi DNS cho email, không phụ thuộc tên miền. Resend giữ làm lựa chọn qua `EMAIL_PROVIDER`, dev mặc định vẫn dùng Resend.

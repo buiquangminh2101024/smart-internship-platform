@@ -1,7 +1,7 @@
 # AD-35 (Phase 14): image cho apps/web (Next.js, `next start`).
 # Build từ gốc repo:
 #   docker build -f apps/web/Dockerfile \
-#     --build-arg NEXT_PUBLIC_API_URL=https://minhbq.internhub.top/api \
+#     --build-arg NEXT_PUBLIC_API_URL=https://minhbqinternhub.xyz/api \
 #     --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=... -t sip-web .
 # NEXT_PUBLIC_* được inline lúc build: đổi tên miền thì phải build lại image này.
 
