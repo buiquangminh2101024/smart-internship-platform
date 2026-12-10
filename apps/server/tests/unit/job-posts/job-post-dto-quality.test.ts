@@ -95,6 +95,7 @@ test("mapper: withQuality ⇒ có quality + submittedAt; mặc định ⇒ quali
       },
     ],
     flags: [],
+    bandRules: [],
     suggestedRejectReason: "Thiếu thông tin. Mô tả công việc quá ngắn (90/150 ký tự).",
     outdated: false,
   });

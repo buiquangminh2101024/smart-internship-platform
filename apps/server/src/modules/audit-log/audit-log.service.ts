@@ -61,7 +61,7 @@ const DEFAULT_STATS_DAYS = 30;
 const MAX_RANGE_DAYS = 366;
 const TOP_ACTORS = 5;
 
-const GROUP_ORDER: readonly AuditActionGroup[] = ["JOB_POST", "COMPANY", "CATALOG", "PAYMENT", "ACCOUNT", "SECURITY"];
+const GROUP_ORDER: readonly AuditActionGroup[] = ["JOB_POST", "COMPANY", "CATALOG", "PAYMENT", "ACCOUNT", "SECURITY", "AUTOMATION"];
 const ROLE_ORDER: readonly AuditActorRoleFilter[] = ["ADMIN", "EMPLOYER", "CANDIDATE", "SYSTEM"];
 /** Các hành động đếm ở phần "Hoạt động chính" (N5). */
 const HIGHLIGHT_ACTIONS: readonly AuditAction[] = [

@@ -71,6 +71,7 @@ function CriterionRow({ criterion, index }: { criterion: JobQualityCriterionDto;
 
 /**
  * Thẻ "Điểm chất lượng" ở trang chi tiết tin của Admin (AD-29 F4): điểm tổng + vùng, cờ chặn,
+ * luật vùng v2 (đỏ: tổ hợp đề xuất từ chối, vàng: lỗi cần người xem),
  * sáu tiêu chí (mở ra xem lỗi và mức trừ), thời điểm / lý do chấm, nút Chấm lại. Hiện ở mọi
  * trạng thái của tin. Frontend không tự tính điểm.
  */
@@ -80,6 +81,10 @@ export function JobQualityCard({ job }: { job: JobPost }) {
   const flagIssues = quality
     ? quality.criteria.flatMap((c) => c.issues).filter((issue) => quality.flags.includes(issue.code))
     : [];
+  // Bộ chấm v2: luật vùng theo mã lỗi (điểm v1 không có trường này ⇒ rỗng).
+  const bandRules = quality?.bandRules ?? [];
+  const rejectRules = bandRules.filter((rule) => rule.band === "SUGGEST_REJECT");
+  const reviewRules = bandRules.filter((rule) => rule.band === "NEEDS_REVIEW");
   const rescoreError = rescore.error
     ? rescore.error instanceof ApiError
       ? rescore.error.message
@@ -114,12 +119,31 @@ export function JobQualityCard({ job }: { job: JobPost }) {
             <Badge tone={JOB_QUALITY_BAND_LABEL[quality.band].tone}>{JOB_QUALITY_BAND_LABEL[quality.band].label}</Badge>
           </div>
 
-          {flagIssues.length > 0 ? (
+          {flagIssues.length > 0 || rejectRules.length > 0 ? (
             <div className="mx-4 mb-4 grid gap-1 rounded-lg border-l-[3px] border-red-500 bg-red-50 px-3 py-2 text-red-700">
               {flagIssues.map((issue) => (
                 <p key={issue.code} className="flex items-start gap-2 font-semibold">
                   <Icon name="triangle-alert" size={16} className="mt-0.5 shrink-0" />
                   {issue.message.replace(/\.$/, "")} — không thể vào vùng đề xuất duyệt.
+                </p>
+              ))}
+              {rejectRules.map((rule) => (
+                <p key={rule.code} className="flex items-start gap-2 font-semibold">
+                  <Icon name="triangle-alert" size={16} className="mt-0.5 shrink-0" />
+                  {rule.message.replace(/\.$/, "")} — đề xuất từ chối dù tổng điểm cao.
+                </p>
+              ))}
+            </div>
+          ) : null}
+
+          {reviewRules.length > 0 ? (
+            <div className="mx-4 mb-4 grid gap-1 rounded-lg border-l-[3px] border-marigold-500 bg-marigold-100 px-3 py-2 text-marigold-800">
+              {reviewRules.map((rule) => (
+                <p key={rule.code} className="flex items-start gap-2">
+                  <Icon name="eye" size={16} className="mt-0.5 shrink-0" />
+                  <span>
+                    <span className="font-semibold">Cần xem kỹ:</span> {rule.message}
+                  </span>
                 </p>
               ))}
             </div>

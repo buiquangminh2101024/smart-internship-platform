@@ -8,7 +8,7 @@ import type { JobQualityBand, JobQualityCriterionKey, JobQualityScoredReason } f
  */
 
 /** Phiên bản bộ chấm mà nội dung dưới đây mô tả. */
-export const QUALITY_LEGEND_VERSION = 1;
+export const QUALITY_LEGEND_VERSION = 3;
 
 export const QUALITY_CRITERIA_LEGEND: { key: JobQualityCriterionKey; label: string; weight: number; summary: string }[] = [
   {
@@ -50,11 +50,14 @@ export const QUALITY_CRITERIA_LEGEND: { key: JobQualityCriterionKey; label: stri
 ];
 
 export const QUALITY_BAND_LEGEND: { band: JobQualityBand; rule: string }[] = [
-  { band: "SUGGEST_APPROVE", rule: "Từ 80 điểm và không tiêu chí nào dưới 50." },
+  {
+    band: "SUGGEST_APPROVE",
+    rule: "Từ 80 điểm, không tiêu chí nào dưới 50 và không có lỗi cần người xem (tiêu đề viết hoa hoặc kiểu rao vặt, để liên hệ riêng, hứa hẹn quá mức, tin thực tập đòi kinh nghiệm làm việc, khoảng lương quá rộng).",
+  },
   { band: "NEEDS_REVIEW", rule: "Các trường hợp còn lại." },
   {
     band: "SUGGEST_REJECT",
-    rule: "Dưới 50 điểm, hoặc có cờ chặn, hoặc một trong năm tiêu chí đầu dưới 40 (tiêu chí Uy tín công ty không tính).",
+    rule: "Dưới 50 điểm, hoặc có cờ chặn, hoặc một trong năm tiêu chí đầu dưới 40 (tiêu chí Uy tín công ty không tính), hoặc có tổ hợp lỗi: mô tả quá ngắn và không có yêu cầu; hứa hẹn quá mức mà mô tả sơ sài; mời liên hệ kênh ngoài kèm số điện thoại / email riêng.",
   },
 ];
 

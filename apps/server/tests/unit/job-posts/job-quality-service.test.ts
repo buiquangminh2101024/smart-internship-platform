@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import type { ModerationActionType } from "@prisma/client";
 import { contentHash, type JobQualityInput } from "../../../src/modules/job-posts/job-quality";
 import type { LoadedJobQualityInput } from "../../../src/modules/job-posts/job-quality-input.loader";
-import { toJobQualityDto } from "../../../src/modules/job-posts/job-quality.mapper";
+import { QUALITY_SCORE_VERSION } from "../../../src/modules/job-posts/job-quality.config";
+import { suggestedRejectReasonOf, toJobQualityDto } from "../../../src/modules/job-posts/job-quality.mapper";
 import { JobQualityService, qualityTurnedBad, type StoredJobQualityBreakdown } from "../../../src/modules/job-posts/job-quality.service";
 import { JobPostsService } from "../../../src/modules/job-posts/job-posts.service";
 
@@ -114,7 +115,7 @@ test("gửi duyệt lần đầu: ghi submittedAt, điểm, vùng, phiên bản,
 
   assert.equal(columns.submittedAt, NOW);
   assert.equal(columns.qualityScoredAt, NOW);
-  assert.equal(columns.qualityVersion, 1);
+  assert.equal(columns.qualityVersion, QUALITY_SCORE_VERSION);
   assert.equal(columns.qualityBand, "SUGGEST_APPROVE");
   assert.ok(columns.qualityScore !== null && columns.qualityScore >= 80);
   assert.equal(columns.submittedContentHash, contentHash(value));
@@ -123,6 +124,7 @@ test("gửi duyệt lần đầu: ghi submittedAt, điểm, vùng, phiên bản,
   assert.equal(breakdown.resubmittedUnchanged, false);
   assert.equal(breakdown.criteria.length, 6);
   assert.deepEqual(breakdown.flags, []);
+  assert.deepEqual(breakdown.bandRules, []);
 });
 
 test("gửi duyệt: hạn nộp tính từ lúc gửi lần này, không phải submittedAt cũ", async () => {
@@ -336,8 +338,36 @@ test("mapper: chưa chấm ⇒ null; điểm của phiên bản cũ ⇒ outdated
   assert.equal(old.outdated, true);
   assert.deepEqual(old.criteria, []);
   assert.deepEqual(old.flags, []);
+  assert.deepEqual(old.bandRules, []);
   assert.equal(old.scoredReason, null);
   assert.equal(old.suggestedRejectReason, null);
+});
+
+test("mapper v2: đọc bandRules đã lưu, bỏ phần tử hình dạng lạ; lý do từ chối có câu tổ hợp; điểm v1 không có bandRules ⇒ rỗng", () => {
+  const criteria = [
+    { key: "COMPLETENESS", label: "Độ đầy đủ", weight: 20, score: 70, issues: [{ code: "NO_REQUIREMENTS", penalty: 30, message: "Chưa có phần yêu cầu ứng viên." }] },
+    { key: "CONTENT", label: "Chất lượng nội dung", weight: 20, score: 65, issues: [{ code: "DESCRIPTION_TOO_SHORT", penalty: 35, message: "Mô tả công việc quá ngắn (40/150 ký tự)." }] },
+  ];
+  const bandRules = [
+    { band: "SUGGEST_REJECT", code: "THIN_CONTENT", message: "Không đủ thông tin để ứng tuyển: mô tả quá ngắn và không có yêu cầu." },
+    { band: "SUGGEST_APPROVE", code: "LẠ", message: "vùng không hợp lệ" },
+    { band: "NEEDS_REVIEW", code: 3, message: "mã không phải chuỗi" },
+    "rác",
+  ];
+  const breakdown = { criteria, flags: [], bandRules, reason: "SCRIPT", resubmittedUnchanged: false };
+  const dto = toJobQualityDto({ qualityScore: 87, qualityBand: "SUGGEST_REJECT", qualityBreakdown: breakdown, qualityVersion: QUALITY_SCORE_VERSION, qualityScoredAt: NOW });
+  assert.ok(dto);
+  assert.deepEqual(dto.bandRules, [bandRules[0]]);
+  const expected =
+    "Thiếu thông tin. Không đủ thông tin để ứng tuyển: mô tả quá ngắn và không có yêu cầu; chưa có phần yêu cầu ứng viên; mô tả công việc quá ngắn (40/150 ký tự).";
+  assert.equal(dto.suggestedRejectReason, expected);
+  assert.equal(suggestedRejectReasonOf(breakdown), expected);
+
+  const v1 = toJobQualityDto({ qualityScore: 87, qualityBand: "SUGGEST_APPROVE", qualityBreakdown: { criteria, flags: [] }, qualityVersion: 1, qualityScoredAt: NOW });
+  assert.ok(v1);
+  assert.deepEqual(v1.bandRules, []);
+  assert.equal(v1.outdated, QUALITY_SCORE_VERSION !== 1);
+  assert.equal(v1.suggestedRejectReason, "Thiếu thông tin. Chưa có phần yêu cầu ứng viên; mô tả công việc quá ngắn (40/150 ký tự).");
 });
 
 // ─── Bước 4b — chấm lại theo sự kiện ───────────────────────────────────────

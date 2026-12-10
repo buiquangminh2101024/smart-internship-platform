@@ -1152,6 +1152,10 @@ Phần xoá phiên khi chat hết hạn của chatbot (`lib/support-chat-stream.
 **Ngày:** 2026-11-20 · **Phase liên quan:** không thuộc phase đánh số. Dòng 📌 ở mục 2 của `docs/01-project/FEATURE_BACKLOG.md`. Kế hoạch chi tiết: `docs/06-backend/job-quality-moderation/PLAN.md`, `docs/05-frontend/phases/job-quality-moderation/PLAN.md`.
 
 > **Trạng thái: ĐÃ DUYỆT, đang triển khai (2026-11-20).** Chủ dự án chốt Q1–Q7 của plan backend và duyệt code. Migration `20261120120000_add_job_quality_score` đã áp lên Neon; bộ chấm thuần (bước 2), hiệu chỉnh (bước 3), lưu điểm khi gửi duyệt + API / script chấm lại (bước 4), chấm lại theo sự kiện công ty / sửa tin đang hiển thị (bước 4b), đổi trạng thái có điều kiện cho duyệt / từ chối / thu hồi (bước 5) và hàng đợi lọc theo vùng / sắp theo điểm hoặc ngày gửi, phân trang theo khoá (bước 6), duyệt / từ chối hàng loạt (bước 7: mỗi tin một transaction, tối đa 5 tin cùng lúc, chờ tối đa 7 s rồi chạy tiếp ở nền, kết quả lô giữ trong bộ nhớ) và việc sau lô duyệt (bước 8: `PublishFollowUpService`, hàng đợi trong bộ nhớ chạy một lượt tại một thời điểm, chấm bảng điểm lần lượt với một cache hồ sơ cho cả lượt, rồi tự mời mỗi công ty một lần) và DTO (bước 9: `JobPost.submittedAt`, `JobPost.quality` chỉ API của Admin điền) đã có. Bước 10 đã đối chiếu danh sách test với plan và bổ sung các case sát ngưỡng / mép vùng (757/757). Bước 11 đã kiểm qua gateway 8080 bằng API trên Neon (2026-11-20): vùng gợi ý, 409 khi duyệt trùng, duyệt / từ chối hàng loạt, bảng điểm sau duyệt, Q4, báo Admin khi sửa tin đang hiển thị đều đúng. Script đã ghi điểm cho 18 tin đang chờ duyệt trên Neon. **Backend AD-29 xong**; còn giao diện (plan frontend riêng).
+>
+> **Sửa đổi v2 (2026-11-30, chủ dự án duyệt):** thêm luật vùng theo mã lỗi (quyết định 2b), sửa ba chỗ bắt nhầm từ khoá, `QUALITY_SCORE_VERSION` = 2. Trọng số và mức trừ giữ nguyên. Lý do và số đo: mục A7 của `docs/06-backend/demo-scenarios/PLAN.md` (bộ 81 tin có nhãn: v1 chỉ đúng vùng 58/81, vì một lỗi mềm chỉ làm tổng giảm 2–5 điểm nên vùng *Cần xem kỹ* gần như chỉ tới được qua tiêu chí rủi ro).
+>
+> **Sửa đổi v3 (2026-12-01, chủ dự án duyệt):** chỉ mở rộng từ khoá và ngoại lệ của tiêu chí 5 ("ký quỹ", "làm nhiệm vụ / thả tim / đơn hàng ảo", "Facebook / Messenger cá nhân", ngoại lệ "hỗ trợ đặt cọc", "phản hồi tin nhắn inbox của khách"), `QUALITY_SCORE_VERSION` = 3. Luật vùng, trọng số và mức trừ giữ nguyên. Lý do: 6 ca lệch của đợt kiểm tra 1 (v2 đúng 14/20); v3 được đo lại bằng đợt kiểm tra 2 soạn trước khi viết code. Chi tiết: mục A8 của `docs/06-backend/demo-scenarios/PLAN.md`.
 
 **Bối cảnh:** Admin phải mở từng tin để duyệt hoặc từ chối. Hàng đợi chỉ xem được trang đầu, sắp theo ngày tạo tin thay vì ngày gửi duyệt. `approve` / `reject` / `retract` kiểm trạng thái ngoài transaction, nên hai admin xử lý cùng lúc có thể cùng thành công. Duyệt xong hệ thống tự gửi lời mời ngay (AD-23), nên duyệt nhầm tin kém hoặc tin lừa đảo ảnh hưởng tới ứng viên trước khi Admin kịp thu hồi.
 
@@ -1159,6 +1163,11 @@ Phần xoá phiên khi chat hết hạn của chatbot (`lib/support-chat-stream.
 
 1. **Điểm chất lượng 0–100 theo quy tắc có trọng số**, không học máy (chưa có dữ liệu gán nhãn; EMSCAD không khớp ngôn ngữ, loại việc, schema). Sáu tiêu chí: độ đầy đủ 20%, chất lượng nội dung 20%, minh bạch 15%, phù hợp thực tập 10%, dấu hiệu rủi ro 25%, uy tín công ty 10%. Mỗi tiêu chí bắt đầu 100, mỗi lỗi trừ một mức cố định, có mã và câu giải thích. Số liệu nằm trong một file cấu hình có version.
 2. **Ba vùng gợi ý:** *Đề xuất duyệt* (tổng ≥ 80, không cờ chặn, không tiêu chí nào < 50), *Đề xuất từ chối* (tổng < 50, hoặc có cờ chặn, hoặc tiêu chí 1–5 nào < 40), *Cần xem kỹ* (còn lại). **Cờ chặn** (ví dụ đòi ứng viên nộp tiền) không bao giờ cho tin vào vùng duyệt. Ngưỡng đã chốt sau bước hiệu chỉnh trên dữ liệu (2026-11-20): thêm điểm sàn cứng 40 vì tin chỉ thiếu thông tin không bao giờ có tổng < 50.
+2b. **Luật vùng theo mã lỗi (v2, 2026-11-30).** Điểm số giữ nghĩa "tin đầy đủ, rõ ràng tới đâu"; luật vùng nói "loại lỗi nào cần người xem", cùng kiểu với cờ chặn:
+   - *Mã cần người xem* (`QUALITY_REVIEW_CODES`: `TITLE_SHOUTING`, `SPAMMY_FORMAT`, `CONTACT_IN_CONTENT`, `TOO_GOOD_TO_BE_TRUE`, `INTERN_EXPERIENCE_HIGH`, `SALARY_RANGE_WIDE`): có một mã thì tin không vào vùng *Đề xuất duyệt*.
+   - *Tổ hợp từ chối* (`QUALITY_REJECT_COMBOS`): mô tả quá ngắn + không có yêu cầu; hứa hẹn quá mức + mô tả ngắn / quá ngắn; kênh ngoài nền tảng + để liên hệ riêng trong tin. Có đủ một tổ hợp thì tin vào *Đề xuất từ chối*, dù tổng cao.
+   - Không phạt theo số mã lỗi, và mô tả ngắn một mình không chặn vùng duyệt: điểm tổng đã trừ, việc đơn giản thì mô tả ngắn là bình thường. Thận trọng với công ty mới để ở luật tự duyệt (nếu làm sau này), không ở vùng gợi ý.
+   - Kết quả chấm có `bandRules` (vùng, mã luật, câu giải thích), lưu trong `qualityBreakdown`, không cần migration. Thẻ điểm của Admin hiện các dòng này; lý do từ chối tự sinh có câu của tổ hợp.
 3. **Điểm chỉ là gợi ý.** Hệ thống không tự duyệt, không tự từ chối; Admin luôn bấm xác nhận.
 4. **Lưu điểm vào cột của `job_posts`** (`qualityScore`, `qualityBand`, `qualityBreakdown`, `qualityVersion`, `qualityScoredAt`, `submittedContentHash`) và thêm `submittedAt`. **Chấm ngay theo sự kiện**, không theo giờ hay ban đêm: khi gửi duyệt (cả công ty được miễn kiểm duyệt); khi công ty có báo cáo vi phạm mới, báo cáo được xử lý bằng gỡ tin, hoặc bị thu hồi tin (chấm lại các tin `PENDING` của công ty đó); khi NTD sửa tin đang hiển thị; khi Admin bấm "Chấm lại"; bằng script khi đổi version. Lỗi chấm không chặn việc gửi duyệt hay sửa tin. *Chính xác hoá khi làm bước 4 (2026-11-20):* lúc gửi duyệt, điểm được chấm **ngay trước** transaction gửi duyệt và ghi vào cùng lệnh đổi trạng thái trong transaction; không chấm bên trong, vì một câu lỗi trong transaction Postgres làm hỏng cả transaction nên không thể bắt lỗi rồi gửi duyệt tiếp. Tín hiệu lịch sử được tính như thể lần gửi này đã ghi, nên điểm lúc gửi bằng điểm của một lần chấm lại ngay sau đó.
 5. **"Gửi lại mà không sửa"** nhận biết bằng mã băm nội dung lưu ở `submittedContentHash`, **chỉ ghi lúc gửi duyệt** (các lần chấm lại không ghi đè), không bằng `updatedAt`. Gửi lại có sửa thì không bị trừ.
@@ -1356,3 +1365,64 @@ Phần xoá phiên khi chat hết hạn của chatbot (`lib/support-chat-stream.
 - `components/layout/*` (ba shell, `SideNav`, `MobileNavDrawer`, `PortalTopbar`).
 - Các trang marketing, auth, admin.
 - `docs/template_ui/readme.md` được ghi chú lại phần màu, hình khối và motion cho khớp.
+
+## AD-34 — Nút "Chạy ngay" cho các lượt tự động: endpoint vận hành chỉ bật ở môi trường demo, gọi đúng hàm của cron, ghi audit nhóm riêng
+
+**Ngày:** 2026-12-01 · **Phase liên quan:** demo-scenarios phần B (`docs/06-backend/demo-scenarios/PLAN.md`, quyết định D1–D5, Q1, Q4).
+
+> **Trạng thái: ĐÃ CHỐT (chủ dự án 2026-11-30), đang triển khai.**
+
+**Bối cảnh:** giáo viên hướng dẫn muốn xem các tính năng tự động (tự mời, tự chuyển "Đang xem xét", tự đóng, nhắc hồ sơ chờ lâu, job alert, chấm lại bảng điểm) chạy ngay trong buổi demo. Các lượt này chỉ chạy theo cron (15 phút, 8h, 8h30, 3h30, mỗi giờ). Script chạy tay có sẵn nhưng chạy ở process riêng: không đẩy realtime, không dùng chung khoá chống chạy chồng với cron, và phải gõ lệnh giữa buổi demo.
+
+**Quyết định:**
+
+1. **Module riêng `apps/server/src/modules/automation-run-now/`**, không sửa hàm cron nào:
+   - `run-now.tasks.ts`: bảng lượt, mỗi dòng gồm khoá, nhãn và hàm gọi tới đúng hàm cron đang có (`runAutoOutreachCycle`, `liveRescoreService.drain`, `applicationAutomationService.runDaily` / `runWeeklyReminder`, `jobAlertService.runDaily`, `runMatchScoreNightly`, `matchScoreService.rescoreAll({ companyId })`, `runCandidateOutreachExpirySweep`). Hàm trả kết quả tóm tắt một câu, hoặc báo "lượt khác đang chạy" khi hàm cron trả `LOCKED` / `BUSY`.
+   - `run-now.service.ts`: kiểm công tắc → kiểm "đang chạy" → giữ thời gian chờ → chạy nền → ghi audit → lưu kết quả lần gần nhất.
+   - `run-now.routes.ts`: hai route, đăng ký qua composition root như các module khác.
+2. **Công tắc `DEMO_RUN_NOW_ENABLED`** (mặc định `false`): tắt thì cả hai route trả 404, giao diện không hiện khối. **Thời gian chờ `DEMO_RUN_NOW_COOLDOWN_SECONDS`** (mặc định 60) theo từng lượt, khoá Redis `SET NX EX`. Lượt email gộp chỉ chạy được khi `DEV_SKIP_EMAIL_SENDING=true`.
+3. **Chạy nền, không giữ request:** `POST` trả **202** ngay khi lượt bắt đầu; giao diện đọc `GET` (hỏi lại vài giây một lần khi có lượt đang chạy) để thấy trạng thái và kết quả. Lý do: chấm lại toàn bộ bảng điểm mất khoảng 5 phút, vượt thời gian chờ của gateway. (Bản plan ghi "trả 202 kèm kết quả khi chạy xong"; đổi thành chạy nền vì lý do trên.)
+   - Đang chạy (cờ trong process, theo lượt) ⇒ **409**. Còn trong thời gian chờ ⇒ **429** kèm số giây còn lại.
+   - Hàm cron trả "lượt khác đang chạy" (cron đang chạy cùng lúc) ⇒ lượt coi như không chạy: nhả thời gian chờ, không ghi audit, kết quả ghi "Bỏ qua".
+   - Kết quả lần gần nhất lưu Redis theo lượt (7 ngày), để tải lại trang vẫn thấy.
+4. **Audit `AUTOMATION_RUN_NOW`**, `entityType` `Automation`, `entityId` là khoá lượt, nhóm mới **`AUTOMATION`** ("Lượt tự động") trong `AUDIT_ACTION_GROUPS`. Metadata: `companyId` (nếu có), `result` (câu tóm tắt), `durationMs`, `ok`. Chỉ ghi khi lượt thật sự chạy, kể cả khi lượt lỗi (`ok: false`); không ghi khi bị chặn bởi công tắc, thời gian chờ, đang chạy hay lượt khác đang chạy. Nhóm thứ 7 cần token màu thứ 7 `--color-audit-automation` (xám xanh, chỉ dùng ở trang nhật ký, luôn kèm icon và nhãn như ba màu tương phản thấp).
+5. **Giao diện:** khối "Chạy ngay (môi trường demo)" nằm dưới thẻ "Hệ thống tự động" của dashboard Admin. Mỗi lượt một nút, có hộp xác nhận; lượt chấm lại một công ty có ô chọn công ty (danh sách công ty có tin đang hiển thị, trả kèm `GET`).
+
+**Hệ quả:**
+
+- Nút chạy trong process server nên dùng chung các cờ / khoá chống chạy chồng của cron (tất cả service đăng ký singleton) và đẩy realtime như cron thật.
+- Thêm lượt mới chỉ cần một dòng trong bảng lượt; bỏ audit chỉ cần xoá một lời gọi trong service.
+- Bản chạy thật để công tắc tắt nên gần như không có dòng audit nhóm mới; giá trị chủ yếu ở môi trường demo (xem lợi hại ở Q1 của plan).
+- Cờ "đang chạy" nằm trong bộ nhớ: khởi động lại server giữa lượt thì lượt mất, cờ tự hết; thời gian chờ ở Redis vẫn còn tới hết hạn.
+
+**Ảnh hưởng:** `packages/shared-types` (nhóm audit, kiểu API), `audit-log.actions.ts`, `audit-log.dto.ts`, `audit-log.service.ts` (thứ tự nhóm), `shared/config/env.ts`, `.env.example`, `main.ts`; web: `lib/audit-activity.ts`, `ActivityLegendDialog.tsx`, `globals.css` (token), `AutomationStatusPanel` / khối mới trên dashboard Admin.
+
+## AD-35 — Triển khai demo lên một máy EC2 chạy docker compose; dịch vụ dữ liệu giữ ở nhà cung cấp managed hiện có; gửi email qua Gmail SMTP bằng adapter mới
+
+**Ngày:** 2026-12-07 · **Phase liên quan:** Phase 14 (`docs/06-backend/phase-14-deployment/PLAN.md`, Q1–Q8).
+
+> **Trạng thái: ĐÃ CHỐT (chủ dự án 2026-12-07), đang triển khai.**
+
+**Bối cảnh:** cần bản demo truy cập công khai có HTTPS cho buổi bảo vệ 23/12/2026; còn credit AWS; ngân sách nhỏ; khoảng 2 tuần. Repo chưa có Dockerfile; compose dev chỉ chạy Nginx trỏ về server/web trên host. Resend gửi từ `@resend.dev` chỉ tới được email của chủ tài khoản Resend, nên OTP trên bản deploy không tới người dùng khác.
+
+**Quyết định:**
+
+1. **Một EC2 t3.medium** (ap-southeast-1, cùng vùng với Neon và Redis Cloud) trong VPC riêng, chạy `server`, `web`, `nginx` bằng docker compose (`infra/docker-compose.prod.yaml`, `restart: unless-stopped`, healthcheck). Image dùng `node:24-bookworm-slim` (Debian, không Alpine để tránh lỗi binary của Prisma và onnxruntime; cùng major với máy dev).
+2. **Dữ liệu giữ nguyên nhà cung cấp:** Neon (dùng chung database dev), Redis Cloud, Cloudinary. Không chuyển sang RDS/ElastiCache/S3.
+3. **HTTPS bằng Let's Encrypt** (certbot trên host, xác minh webroot), tên miền `minhbqinternhub.xyz` (công ty thực tập mua hộ ngày 2026-12-09, DNS ở iNET, chủ dự án tự quản lý bản ghi; thay cho tên miền phụ `minhbq.internhub.top` dự kiến ban đầu).
+4. **Email qua Gmail SMTP:** adapter mới `SmtpEmailSender` (dependency `nodemailer`) sau port `EmailSender` sẵn có, chọn bằng `EMAIL_PROVIDER` (`resend` | `smtp`, mặc định `resend` để dev không đổi hành vi). Adapter SMTP **không gửi** tới địa chỉ thuộc tên miền dành riêng cho thử nghiệm (`.local`, `.test`, `.invalid`, `.example`, `example.com/.org/.net` — RFC 2606/6761), chỉ ghi log và coi như đã gửi, để dữ liệu giả không làm cạn hạn mức Gmail. `NODE_ENV=production` chỉ bắt buộc khoá của nhà cung cấp đang chọn.
+5. **Tự khởi động lại:** Docker restart policy (tiến trình) + EC2 Simplified Automatic Recovery và CloudWatch Alarm `StatusCheckFailed_Instance` → Reboot (máy ảo). **Giám sát:** CloudWatch Agent (RAM, ổ đĩa, log container), một dashboard.
+6. **CI/CD:** GitHub Actions — CI chạy thêm unit test; CD build image lên GHCR rồi SSH vào EC2 `docker compose pull/up`, chỉ từ `main`, tắt trigger push từ 20/12.
+7. **Nút "Chạy ngay" (AD-34)** bật/tắt bằng script `infra/scripts/demo-run-now.sh on|off` (sửa `.env.production`, khởi động lại container `server`), không sửa code.
+
+**Không chọn:** ALB/Auto Scaling (một máy thì không có gì để cân bằng; nhiều máy cần sticky session và Socket.IO Redis adapter, là thay đổi kiến trúc); ECS/EKS (phức tạp quá mức cho một bản demo); RDS/ElastiCache/S3 (đã có dịch vụ managed chạy ổn, chuyển sang tốn credit và công); CodePipeline/CodeDeploy (GitHub Actions đủ dùng và gần repo hơn); Resend với tên miền riêng (cần thêm bản ghi DKIM/SPF và xác minh; Gmail SMTP không cần gì thêm).
+
+**Hệ quả:**
+
+- Một điểm lỗi duy nhất là máy EC2, được giảm nhẹ bằng auto recovery và bản compose chạy được trên laptop (dự phòng hôm bảo vệ).
+- Image web gắn với tên miền: `NEXT_PUBLIC_*` inline lúc build, đổi tên miền phải build lại.
+- Compose và `nginx.conf` dev giữ nguyên; production dùng file riêng (`docker-compose.prod.yaml`, `nginx.prod.conf`).
+- Bản demo và máy dev dùng chung một database: migration hay script dữ liệu chạy từ laptop ảnh hưởng ngay bản demo; cron chạy ở cả hai nơi nếu cùng bật.
+- Gmail giới hạn khoảng 500 người nhận/ngày; đủ cho demo nhờ luật bỏ qua địa chỉ giả.
+
+**Ảnh hưởng:** file mới `.dockerignore`, `apps/server/Dockerfile`, `apps/web/Dockerfile`, `infra/docker-compose.prod.yaml`, `infra/nginx/nginx.prod.conf`, `infra/scripts/demo-run-now.sh`, `.env.production.example`, `apps/server/src/infrastructure/smtp-email-sender.ts`, `apps/server/src/shared/email/reserved-email-domains.ts`; sửa `apps/server/src/shared/config/env.ts`, `apps/server/src/container.ts`, `apps/server/package.json` (`nodemailer`), `.env.example`, `.github/workflows/ci.yml`.

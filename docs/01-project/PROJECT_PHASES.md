@@ -152,3 +152,4 @@ Không bắt buộc phải tuân thủ tuyệt đối thứ tự/số lượng p
 - **Dependencies:** Tất cả các phase trước.
 - **Definition of Done:** Từ một bản clone mới, làm theo tài liệu là chạy được bản demo.
 - **Risks/Notes:** Rủi ro chung của việc triển khai lần đầu — nên thử sớm, không để tới sát ngày bảo vệ.
+- **Ghi chú (2026-12-07):** làm song song với Phase 13 (dòng 5 cho phép đổi thứ tự). Triển khai lên một EC2 bằng docker compose production riêng, không sửa compose dev — xem AD-35 và `docs/06-backend/phase-14-deployment/PLAN.md`.

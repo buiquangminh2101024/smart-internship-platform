@@ -55,6 +55,7 @@ import type { AutoOutreachRunStore } from "./modules/candidate-outreach/auto-out
 import type { AutoOutreachService } from "./modules/candidate-outreach/auto-outreach.service";
 import { registerLiveRescore } from "./modules/live-rescore/live-rescore.module";
 import { automationStatusRouter } from "./modules/live-rescore/automation-status.routes";
+import { automationRunNowRouter } from "./modules/automation-run-now/run-now.routes";
 import { startLiveRescoreJob } from "./modules/live-rescore/live-rescore.job";
 import type { LiveRescoreService } from "./modules/live-rescore/live-rescore.service";
 import type { CandidateRescoreMarker } from "./modules/live-rescore/candidate-rescore-marker";
@@ -160,6 +161,9 @@ app.use("/api", auditLogRouter(container));
 app.use("/api", dashboardRouter(container));
 // Thẻ "Hệ thống tự động" của Admin (0.6 bước 8): đọc dấu, tóm tắt lượt ở Redis, số hôm nay.
 app.use("/api", automationStatusRouter(container));
+// Nút "Chạy ngay" cho các lượt tự động (AD-34): chỉ bật khi DEMO_RUN_NOW_ENABLED=true. Gọi đúng
+// hàm của các cron ở trên, resolve lúc bấm.
+app.use("/api", automationRunNowRouter(container));
 // Trang hỗ trợ bản A (AD-17) — công khai; notificationsService resolve lúc có request.
 app.use("/api", supportRouter(container));
 app.use("/api", jobReportsRouter(container));
