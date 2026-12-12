@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { InfoPageShell } from "@/components/marketing/InfoPageShell";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -15,6 +16,16 @@ export default function AboutPage() {
       title="Về chúng tôi"
       subtitle="InternHub là nền tảng tuyển dụng chuyên biệt cho thực tập sinh tại Việt Nam, tập trung vào tính minh bạch và độ phù hợp giữa sinh viên với doanh nghiệp."
     >
+      <div className="overflow-hidden rounded-2xl border border-border-subtle bg-white">
+        <Image
+          src="/images/about-team.webp"
+          alt="Đội ngũ trẻ và thực tập sinh làm việc nhóm tại văn phòng InternHub"
+          width={1200}
+          height={675}
+          className="h-auto w-full object-cover max-h-80"
+        />
+      </div>
+
       <Card padding="lg" className="grid gap-3">
         <h2 className="text-lg font-bold text-text-strong">Sứ mệnh của InternHub</h2>
         <p className="text-sm leading-relaxed text-text-body">

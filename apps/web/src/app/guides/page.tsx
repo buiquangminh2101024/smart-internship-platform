@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { InfoPageShell } from "@/components/marketing/InfoPageShell";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -50,6 +51,16 @@ export default function GuidesPage() {
       title="Cẩm nang thực tập toàn diện"
       subtitle="Hướng dẫn từng bước từ lúc chuẩn bị hồ sơ, ứng tuyển, tham gia phỏng vấn đến khi bắt đầu kỳ thực tập đầu tiên."
     >
+      <div className="overflow-hidden rounded-2xl border border-border-subtle bg-white">
+        <Image
+          src="/images/hero-candidate.webp"
+          alt="Sinh viên thực tập hợp tác và trao đổi trong môi trường doanh nghiệp"
+          width={1152}
+          height={864}
+          className="h-auto w-full object-cover max-h-72"
+        />
+      </div>
+
       <div className="grid gap-4 md:grid-cols-2">
         {GUIDES.map((guide) => (
           <Card key={guide.title} padding="lg" className="flex flex-col justify-between gap-4">

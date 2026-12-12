@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { EmployerHomeHeader } from "@/components/marketing/EmployerHomeHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Button } from "@/components/ui/Button";
@@ -72,10 +73,20 @@ export default function EmployerHomePage() {
             </div>
           </div>
 
-          {/* Floating HR Pipeline Preview Card */}
+          {/* Visual + Floating HR Pipeline Preview Card */}
           <div className="relative hidden lg:col-span-5 lg:block">
             <div className="absolute -top-4 -right-4 -z-10 h-full w-full rounded-2xl border border-border-subtle bg-surface-page" />
-            <div className="grid gap-5 rounded-2xl border border-border-default bg-white p-6 shadow-[0_20px_48px_-12px_rgba(13,17,23,0.12)]">
+            <div className="grid gap-4 rounded-2xl border border-border-default bg-white p-5 shadow-[0_20px_48px_-12px_rgba(13,17,23,0.12)]">
+              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border-subtle bg-surface-page">
+                <Image
+                  src="/images/hero-employer.webp"
+                  alt="Nhà tuyển dụng và mentor hướng dẫn thực tập sinh tại doanh nghiệp"
+                  fill
+                  priority
+                  sizes="(min-width: 1024px) 460px, 100vw"
+                  className="object-cover"
+                />
+              </div>
               <div className="flex items-center justify-between">
                 <div>
                   <span className="text-xs font-bold tracking-wider text-brand-600 uppercase">Bảng tuyển dụng trực tiếp</span>
