@@ -349,7 +349,31 @@ Actions → **CD — Deploy to EC2** → **Run workflow** → Branch `main` → 
 | `không kéo được ghcr.io/…` | Package GHCR còn private | Đặt Public (8.6) |
 | `Commit … không thuộc nhánh main` | Điền SHA của nhánh khác, hoặc SHA chưa merge | Dùng SHA trên `main` |
 | `Repo trên EC2 có file bị sửa tay` | Có người sửa file trong `~/sip` trên EC2 | `git diff` xem thay đổi; `git restore <file>` nếu không cần |
+| `prisma migrate deploy lỗi`, log có `Timed out trying to acquire a postgres advisory lock` | Khoá migration của Prisma bị kẹt trên Neon. Nguyên nhân gặp 2026-12-12: migrate chạy qua **pooler** (`-pooler` trong host), PgBouncer trả lệnh mở khoá về một kết nối khác nên khoá không được nhả. Cũng có thể do ai đó đang chạy `prisma migrate dev` từ laptop | `deploy.sh` (bản sau sửa) tự dùng kết nối trực tiếp cho migrate. Gỡ khoá đang kẹt: Neon console → **SQL Editor**, chạy truy vấn ở mục "Gỡ khoá migration bị kẹt" bên dưới, rồi Run workflow lại |
 | `server/web không healthy sau 300s` | Bản mới lỗi lúc khởi động (thiếu biến env mới, lỗi code…) | Đã tự quay lại bản trước. Xem log: CloudWatch `/sip/containers` hoặc `docker compose … logs server` trên EC2 (log container không in ra Actions vì repo public) |
+
+### Gỡ khoá migration bị kẹt
+
+Neon console → project → **SQL Editor**. Truy vấn xem trước chỉ đọc:
+
+```sql
+SELECT l.pid, a.application_name, a.state, a.backend_start, a.state_change, left(a.query, 60) AS last_query
+FROM pg_locks l
+JOIN pg_stat_activity a USING (pid)
+WHERE l.locktype = 'advisory' AND l.objid = 72707369;
+```
+
+- **Không có dòng nào:** khoá đã tự nhả. Run workflow lại là được.
+- **Có dòng, `application_name` rỗng hoặc không phải Prisma, `state` = `idle`, `state_change` từ lâu:** đó là kết nối của pooler còn giữ khoá. Ngắt kết nối đó (thay `<pid>`):
+
+  ```sql
+  SELECT pg_terminate_backend(<pid>);
+  ```
+
+  Ngắt một kết nối của pooler thì vô hại: pooler tự mở kết nối mới cho server.
+- **Có dòng đang `active` với lệnh migrate:** có người đang chạy migration thật (ví dụ từ laptop). Đợi họ chạy xong, **không** ngắt.
+
+`72707369` là số khoá cố định Prisma dùng cho migration, lấy từ dòng `pg_advisory_lock(72707369)` trong log.
 
 ## Dọn dẹp sau bảo vệ
 
