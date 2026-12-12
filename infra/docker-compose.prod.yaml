@@ -9,6 +9,9 @@
 #   NGINX_CONF                     nginx.prod.conf (mặc định, chỉ HTTP) | nginx.prod.https.conf
 #   NEXT_PUBLIC_API_URL            build arg của web, ví dụ https://minhbqinternhub.xyz/api
 #   NEXT_PUBLIC_GOOGLE_CLIENT_ID   build arg của web
+#   SERVER_IMAGE, WEB_IMAGE        image chạy, mặc định sip-server:local / sip-web:local (build tại chỗ).
+#                                  Trên EC2, CD (bước 8, infra/scripts/deploy.sh) ghi vào infra/.env
+#                                  ảnh ghcr.io/<owner>/sip-server:<commit> do GitHub Actions build.
 
 name: sip
 
@@ -26,7 +29,7 @@ services:
     build:
       context: ..
       dockerfile: apps/server/Dockerfile
-    image: sip-server:local
+    image: ${SERVER_IMAGE:-sip-server:local}
     labels:
       svc: server
     env_file: ${ENV_FILE:-../.env.production}
@@ -54,7 +57,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost/api}
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
-    image: sip-web:local
+    image: ${WEB_IMAGE:-sip-web:local}
     labels:
       svc: web
     restart: unless-stopped
