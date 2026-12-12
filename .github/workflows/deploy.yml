@@ -1,0 +1,198 @@
+name: CD — Deploy to EC2
+
+# Phase 14 bước 8 (AD-35). Hướng dẫn cài đặt: docs/06-backend/phase-14-deployment/STEP-8-CD.md
+#
+# - Tự chạy khi CI xanh trên main (sau khi merge PR), CHỈ KHI biến repo CD_AUTO_DEPLOY = true.
+#   Đóng băng trước buổi bảo vệ: đổi CD_AUTO_DEPLOY thành false (không cần commit).
+# - Bấm tay (Actions → CD — Deploy to EC2 → Run workflow, chọn nhánh main): deploy main mới nhất,
+#   hoặc một commit cũ hơn của main (điền SHA) để quay lại bản trước.
+#
+# Biến repo (Settings → Secrets and variables → Actions → Variables):
+#   CD_AUTO_DEPLOY, NEXT_PUBLIC_API_URL, NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+#   AWS_DEPLOY_ROLE_ARN, EC2_SG_ID, EC2_HOST, APP_URL
+# Secret repo: EC2_DEPLOY_KEY (khoá SSH riêng cho deploy), EC2_KNOWN_HOSTS
+#
+# Không có khoá AWS nào lưu ở GitHub: workflow lấy khoá tạm (1 giờ) qua OIDC, role chỉ được
+# thêm/xoá luật của đúng Security Group sip-web-sg. Cổng 22 chỉ mở cho IP của runner trong lúc
+# deploy, xong thì xoá (kể cả khi deploy lỗi).
+
+on:
+  workflow_run:
+    workflows: ["CI — Type Check, Build & Test"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit SHA (đủ 40 ký tự) trên main để deploy. Để trống = main mới nhất"
+        required: false
+        default: ""
+      force_build:
+        description: "Build lại image dù đã có (ví dụ sau khi đổi biến NEXT_PUBLIC_* trên GitHub)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       vars.CD_AUTO_DEPLOY == 'true')
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - name: Chọn commit
+        id: pick
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          V_API: ${{ vars.NEXT_PUBLIC_API_URL }}
+          V_GOOGLE: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+          V_ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          V_SG: ${{ vars.EC2_SG_ID }}
+          V_HOST: ${{ vars.EC2_HOST }}
+          V_URL: ${{ vars.APP_URL }}
+        run: |
+          # Thiếu biến thì dừng ngay, tránh build web với API mặc định http://localhost/api.
+          for v in V_API V_GOOGLE V_ROLE V_SG V_HOST V_URL; do
+            if [[ -z "${!v}" ]]; then
+              echo "::error::Thiếu biến repo (xem đầu file deploy.yml): $v"
+              exit 1
+            fi
+          done
+          sha="${INPUT_SHA:-${RUN_SHA:-$GITHUB_SHA}}"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::SHA phải đủ 40 ký tự hex: '$sha'"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Deploy commit $sha"
+
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        app: [server, web]
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/sip-${{ matrix.app }}:${{ needs.prepare.outputs.sha }}
+    steps:
+      - name: Đăng nhập GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Quay lại commit cũ thì image đã có sẵn, không build lại.
+      - name: Kiểm image đã có chưa
+        id: exists
+        env:
+          FORCE: ${{ inputs.force_build }}
+        run: |
+          if [[ "$FORCE" != "true" ]] && docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Đã có $IMAGE, bỏ qua build"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.exists.outputs.found != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - name: Setup Docker Buildx
+        if: steps.exists.outputs.found != 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build và push
+        if: steps.exists.outputs.found != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          push: true
+          tags: ${{ env.IMAGE }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          # Chỉ web dùng hai build arg này (inline lúc build, xem apps/web/Dockerfile).
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  deploy:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SHA: ${{ needs.prepare.outputs.sha }}
+      SG_ID: ${{ vars.EC2_SG_ID }}
+    steps:
+      - name: Lấy khoá AWS tạm qua OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-1
+          mask-aws-account-id: true
+
+      - name: Mở cổng 22 cho IP của runner
+        id: open
+        run: |
+          ip="$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')"
+          echo "ip=$ip" >> "$GITHUB_OUTPUT"
+          aws ec2 authorize-security-group-ingress --group-id "$SG_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$ip/32,Description=github-actions-deploy}]" \
+            > /dev/null
+          echo "Đã mở 22 cho $ip/32"
+
+      - name: SSH vào EC2 và chạy deploy.sh
+        env:
+          DEPLOY_KEY: ${{ secrets.EC2_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+          EC2_HOST: ${{ vars.EC2_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # Khoá deploy bị giới hạn ở EC2 (forced command): chỉ chạy được infra/scripts/deploy.sh,
+          # chuỗi lệnh gửi đi chính là commit SHA.
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "ubuntu@$EC2_HOST" "$SHA"
+
+      - name: Kiểm health qua tên miền
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$APP_URL/api/health"
+          echo
+
+      - name: Đóng cổng 22 (luôn chạy)
+        if: always() && steps.open.outputs.ip != ''
+        env:
+          IP: ${{ steps.open.outputs.ip }}
+        run: |
+          aws ec2 revoke-security-group-ingress --group-id "$SG_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$IP/32}]" \
+            > /dev/null
+          echo "Đã đóng 22 cho $IP/32"
