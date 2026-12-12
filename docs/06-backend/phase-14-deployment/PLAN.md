@@ -146,6 +146,8 @@ Hướng dẫn chi tiết: [`STEP-6-MONITORING.md`](STEP-6-MONITORING.md). Khi l
 ### Bước 7 — CI: chạy test trước khi build (0,5 ngày, cùng Phase 13)
 - `ci.yml`: thêm bước `npm test --workspace=apps/server` sau build. Nếu có unit test cần DB/Redis thật thì tách ra hoặc đánh dấu, **không** cho CI chạm vào Neon.
 - Giữ nguyên các bước đã có.
+- **Đã làm (2026-12-12):** thêm bước `Unit tests (server)`; đổi Node 20 → 24 (khớp image Docker), `npm install` → `npm ci`, huỷ lượt chạy cũ khi push mới vào cùng PR. Đã chạy thử trên một bản clone sạch không có `.env`: 951/951 test đạt trong khoảng 28 giây, không cần database hay Redis, nên CI không có secret nào. Giữ tên job `check`.
+- **Bảo vệ nhánh `main`** (repo public nên ruleset miễn phí): GitHub → Settings → Rules → Rulesets → New branch ruleset `protect-main`, Enforcement **Active**, Target **Include default branch**; bật Restrict deletions, Block force pushes, Require a pull request before merging (**0 approval**: nhóm 2 người, bắt duyệt thì kẹt khi bạn kia vắng), Require status checks to pass → thêm `check`. Bypass list để trống. Từ bước 8, mọi thay đổi vào `main` sẽ tự deploy, nên chỉ code đã qua CI mới tới được bản demo.
 
 **Kiểm:** push lên một nhánh có PR vào `main` thì CI xanh; cố tình làm hỏng một test thì CI đỏ.
 

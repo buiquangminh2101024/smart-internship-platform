@@ -1,4 +1,4 @@
-name: CI — Type Check & Build
+name: CI — Type Check, Build & Test
 
 on:
   push:
@@ -6,7 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+# Push mới lên cùng một PR thì huỷ lượt chạy cũ, đỡ tốn phút Actions.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Giữ tên job "check": ruleset của nhánh main bắt buộc status check này (Phase 14 bước 7).
   check:
     runs-on: ubuntu-latest
 
@@ -17,11 +23,12 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # Cùng phiên bản với image Docker (apps/*/Dockerfile) và máy dev.
+          node-version: "24"
           cache: "npm"
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Generate Prisma Client
         run: npm run db:generate --workspace=apps/server
@@ -31,3 +38,8 @@ jobs:
 
       - name: Build all packages
         run: npm run build
+
+      # Unit test không cần .env, database hay Redis (Prisma, Redis, cổng thanh toán đều là
+      # bản giả trong test). Không thêm secret nào vào bước này: CI không được chạm vào Neon.
+      - name: Unit tests (server)
+        run: npm test --workspace=apps/server
