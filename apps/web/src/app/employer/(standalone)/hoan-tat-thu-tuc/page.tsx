@@ -35,7 +35,7 @@ export default function EmployerOnboardingPage() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-2xl gap-6 px-6 py-12">
+    <div data-role="employer" className="mx-auto grid w-full max-w-2xl gap-6 px-6 py-12">
       <OnboardingExitGuard completed={done} />
       <div className="grid gap-1 text-center">
         <h1 className="text-2xl font-semibold text-text-strong">Hoàn tất thủ tục doanh nghiệp</h1>
@@ -55,7 +55,7 @@ export default function EmployerOnboardingPage() {
             }}
             className="grid gap-3 text-center"
           >
-            <Icon name="building-2" size={28} className="mx-auto text-indigo-600" />
+            <Icon name="building-2" size={28} className="mx-auto text-brand-600" />
             <h2 className="text-base font-semibold text-text-strong">Đăng ký công ty mới</h2>
             <p className="text-sm text-text-muted">Công ty của bạn chưa có trên InternHub.</p>
           </Card>
@@ -70,7 +70,7 @@ export default function EmployerOnboardingPage() {
             }}
             className="grid gap-3 text-center"
           >
-            <Icon name="users" size={28} className="mx-auto text-indigo-600" />
+            <Icon name="users" size={28} className="mx-auto text-brand-600" />
             <h2 className="text-base font-semibold text-text-strong">Liên kết công ty đã có</h2>
             <p className="text-sm text-text-muted">Dùng mã liên kết do đồng nghiệp cung cấp.</p>
           </Card>

@@ -7,7 +7,7 @@ type RoleKey = "candidate" | "employer" | "admin";
 // sẽ khiến mọi badge cùng màu với khu vực đang đứng và mất hết ý nghĩa.
 const roleVocabulary: Record<RoleKey, { label: string; icon: string; className: string }> = {
   candidate: { label: "Sinh viên", icon: "user", className: "bg-pine-100 text-pine-800" },
-  employer: { label: "Doanh nghiệp", icon: "building-2", className: "bg-indigo-100 text-indigo-800" },
+  employer: { label: "Doanh nghiệp", icon: "building-2", className: "bg-tealbrand-100 text-tealbrand-800" },
   admin: { label: "Quản trị", icon: "shield-check", className: "bg-plum-100 text-plum-800" },
 };
 
