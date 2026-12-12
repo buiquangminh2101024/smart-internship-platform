@@ -8,21 +8,23 @@ import { useCandidateAuthStore, useCurrentUser } from "@/stores/auth-store";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { NotificationBell } from "@/components/layout/NotificationBell";
+import { MessagesBadgeLink } from "@/components/layout/MessagesBadgeLink";
 
 const NAV_LINKS = [
-  { label: "Việc thực tập", href: "/jobs" },    { label: "Công ty", href: "/companies" },
-  
-  { label: "Cẩm nang", href: "/" },
+  { label: "Việc thực tập", href: "/jobs" },
+  { label: "Công ty", href: "/companies" },
+  { label: "Cẩm nang", href: "/guides" },
   { label: "Dành cho doanh nghiệp", href: "/employer" },
 ];
 
 const ACCOUNT_LINKS = [
   { label: "Tổng quan", href: "/dashboard", icon: "layout-dashboard" },
-  { label: "Quản lý hồ sơ", href: "/profile", icon: "user-round" },
+  { label: "Hồ sơ ứng viên", href: "/profile", icon: "user-round" },
   { label: "Quản lý CV", href: "/cv", icon: "file-text" },
   { label: "Việc làm phù hợp", href: "/recommended-jobs", icon: "sparkles" },
   { label: "Việc làm đã lưu", href: "/saved-jobs", icon: "bookmark" },
-  { label: "Quản lý tìm việc", href: "/applications", icon: "briefcase-business" },
+  { label: "Ứng tuyển của tôi", href: "/applications", icon: "briefcase-business" },
+  { label: "Lời mời ứng tuyển", href: "/job-invitations", icon: "mail" },
 ];
 
 export function CandidateHomeHeader() {
@@ -103,13 +105,7 @@ export function CandidateHomeHeader() {
         ) : user ? (
           <div className="ml-auto flex items-center gap-3">
             <NotificationBell area="candidate" />
-            <Link
-              href="/messages"
-              aria-label="Tin nhắn"
-              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default text-text-body transition-colors hover:border-pine-300 hover:bg-pine-50 hover:text-pine-700 focus:outline-none focus:ring-2 focus:ring-pine-200"
-            >
-              <Icon name="messages-square" size={18} />
-            </Link>
+            <MessagesBadgeLink area="candidate" variant="circle" />
             <div ref={menuRef} className="relative">
               <button
                 type="button"

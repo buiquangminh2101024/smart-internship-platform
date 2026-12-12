@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AdminSkillDto, CatalogItem, PaginatedResponse, CatalogEntryStatus } from "@sip/shared-types";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useSkills } from "@/hooks/useCatalog";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Pagination } from "@/components/ui/Pagination";
+import { useCursorPagination } from "@/hooks/useCursorPagination";
 import { Input } from "@/components/ui/Input";
 
 const FILTERS: { value: CatalogEntryStatus | "ALL"; label: string }[] = [
@@ -30,13 +32,29 @@ export default function AdminSkillsPage() {
   const [mergingId, setMergingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ["adminSkills", status],
-    queryFn: () =>
-      apiFetch<PaginatedResponse<AdminSkillDto>>(
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (status !== "ALL") params.set("status", status);
+      if (pageParam) params.set("cursor", pageParam);
+      const qs = params.toString();
+      return apiFetch<PaginatedResponse<AdminSkillDto>>(
         "admin",
-        `/admin/skills${status === "ALL" ? "" : `?status=${status}`}`,
-      ),
+        `/admin/skills${qs ? `?${qs}` : ""}`,
+      );
+    },
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.nextCursor : undefined),
+  });
+
+  const skills = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const { page, pageCount, pagedItems, setPage, goToPage } = useCursorPagination({
+    items: skills,
+    hasNextPage: Boolean(query.hasNextPage),
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: () => query.fetchNextPage(),
+    pageSize: 10,
   });
 
   const mutation = useMutation({
@@ -73,7 +91,10 @@ export default function AdminSkillsPage() {
             key={filter.value}
             variant={status === filter.value ? "primary" : "secondary"}
             size="sm"
-            onClick={() => setStatus(filter.value)}
+            onClick={() => {
+              setStatus(filter.value);
+              setPage(1);
+            }}
           >
             {filter.label}
           </Button>
@@ -82,13 +103,13 @@ export default function AdminSkillsPage() {
 
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
-      {isLoading ? (
+      {query.isLoading ? (
         <p className="text-sm text-text-muted">Đang tải...</p>
-      ) : !data || data.items.length === 0 ? (
+      ) : skills.length === 0 ? (
         <p className="text-sm text-text-muted">Không có kỹ năng nào.</p>
       ) : (
         <div className="grid gap-3">
-          {data.items.map((skill) => (
+          {pagedItems.map((skill) => (
             <Card key={skill.id} padding="md" className="grid gap-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -147,6 +168,15 @@ export default function AdminSkillsPage() {
               ) : null}
             </Card>
           ))}
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            onChange={(nextPage) => {
+              void goToPage(nextPage).then(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+            }}
+            label="Phân trang danh sách kỹ năng"
+            className="mt-2"
+          />
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { EmployerHomeHeader } from "@/components/marketing/EmployerHomeHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Button } from "@/components/ui/Button";
@@ -72,10 +73,20 @@ export default function EmployerHomePage() {
             </div>
           </div>
 
-          {/* Floating HR Pipeline Preview Card */}
+          {/* Visual + Floating HR Pipeline Preview Card */}
           <div className="relative hidden lg:col-span-5 lg:block">
             <div className="absolute -top-4 -right-4 -z-10 h-full w-full rounded-2xl border border-border-subtle bg-surface-page" />
-            <div className="grid gap-5 rounded-2xl border border-border-default bg-white p-6 shadow-[0_20px_48px_-12px_rgba(13,17,23,0.12)]">
+            <div className="grid gap-4 rounded-2xl border border-border-default bg-white p-5 shadow-[0_20px_48px_-12px_rgba(13,17,23,0.12)]">
+              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border-subtle bg-surface-page">
+                <Image
+                  src="/images/hero-employer.webp"
+                  alt="Nhà tuyển dụng và mentor hướng dẫn thực tập sinh tại doanh nghiệp"
+                  fill
+                  priority
+                  sizes="(min-width: 1024px) 460px, 100vw"
+                  className="object-cover"
+                />
+              </div>
               <div className="flex items-center justify-between">
                 <div>
                   <span className="text-xs font-bold tracking-wider text-brand-600 uppercase">Bảng tuyển dụng trực tiếp</span>
@@ -114,7 +125,7 @@ export default function EmployerHomePage() {
         </div>
       </section>
 
-      <section className="mx-auto grid w-full max-w-7xl gap-6 px-6 py-16">
+      <section id="vi-sao-chon" className="mx-auto grid w-full max-w-7xl scroll-mt-20 gap-6 px-6 py-16">
         <div className="grid max-w-xl gap-2">
           <span className="text-xs font-bold tracking-wider text-brand-600 uppercase">Lợi ích nổi bật</span>
           <h2 className="text-2xl font-extrabold tracking-tight text-text-strong sm:text-3xl">
@@ -134,7 +145,7 @@ export default function EmployerHomePage() {
         </div>
       </section>
 
-      <section id="cach-hoat-dong" className="border-y border-border-subtle bg-white">
+      <section id="cach-hoat-dong" className="scroll-mt-20 border-y border-border-subtle bg-white">
         <div className="mx-auto grid max-w-7xl gap-8 px-6 py-16">
           <div>
             <span className="text-xs font-bold tracking-wider text-brand-600 uppercase">Quy trình tuyển dụng</span>

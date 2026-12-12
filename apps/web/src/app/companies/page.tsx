@@ -5,23 +5,31 @@ import { useRouter } from "next/navigation";
 import { CandidateHomeHeader } from "@/components/marketing/CandidateHomeHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Input } from "@/components/ui/Input";
+import { Pagination } from "@/components/ui/Pagination";
 import { usePublicCompaniesList } from "@/hooks/useCompany";
 import { MapPin, ChevronRight, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
+const PAGE_SIZE = 12;
+
 export default function CompaniesPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearchTerm(searchTerm);
+      setPage(1);
     }, 500); // Độ trễ 500ms
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
   const { data: companies, isLoading } = usePublicCompaniesList(debouncedSearchTerm);
+  const pageCount = Math.max(1, Math.ceil((companies?.length ?? 0) / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const pagedCompanies = (companies ?? []).slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <div className="min-h-screen bg-bg-surface">
@@ -51,8 +59,9 @@ export default function CompaniesPage() {
             ))}
           </div>
         ) : companies && companies.length > 0 ? (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {companies.map((company) => (
+            {pagedCompanies.map((company) => (
               <Link key={company.id} href={`/companies/${company.id}`} className="block group">
                 <div className="bg-white rounded-xl border border-border-default overflow-hidden transition-all hover:shadow-lg h-full flex flex-col relative">
                   {/* Decorative background arcs */}
@@ -102,6 +111,17 @@ export default function CompaniesPage() {
               </Link>
             ))}
           </div>
+          <Pagination
+            page={safePage}
+            pageCount={pageCount}
+            onChange={(nextPage) => {
+              setPage(nextPage);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            label="Phân trang danh sách công ty"
+            className="mt-8"
+          />
+          </>
         ) : (
           <div className="text-center py-20 bg-white rounded-xl border border-border-default">
             <h3 className="text-lg font-bold text-text-strong mb-2">Không tìm thấy công ty nào</h3>

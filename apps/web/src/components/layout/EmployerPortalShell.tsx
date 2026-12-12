@@ -11,13 +11,13 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { NotificationBell } from "@/components/layout/NotificationBell";
+import { MessagesBadgeLink } from "@/components/layout/MessagesBadgeLink";
 import { MobileNavDrawer, useMobileNav } from "./MobileNavDrawer";
 import { SideNav, type SideNavItem } from "./SideNav";
 import { SocketProvider } from "@/components/realtime/SocketProvider";
 
 const NAV_ITEMS: SideNavItem[] = [
   { label: "Tổng quan", icon: "layout-dashboard", href: "/employer/dashboard" },
-  { label: "Thông báo", icon: "bell", href: "/employer/notifications" },
   { label: "Tin tuyển dụng", icon: "briefcase", href: "/employer/jobs", matchNested: true },
   { label: "Ứng viên", icon: "users", href: "/employer/applications", matchNested: true },
   { label: "Lịch phỏng vấn", icon: "calendar-days", href: "/employer/interviews" },
@@ -25,6 +25,7 @@ const NAV_ITEMS: SideNavItem[] = [
   { label: "Tin nhắn", icon: "messages-square", href: "/employer/messages", matchNested: true },
   { label: "Hồ sơ công ty", icon: "building-2", href: "/employer/profile" },
   { label: "Gói dịch vụ", icon: "credit-card", href: "/employer/subscription", matchNested: true },
+  { label: "Thông báo", icon: "bell", href: "/employer/notifications" },
   { label: "Cài đặt", icon: "settings", href: "/employer/settings" },
 ];
 
@@ -89,7 +90,7 @@ export function EmployerPortalShell({ children }: { children: ReactNode }) {
             header={
               <div className="grid gap-3">
                 <div className="flex items-center justify-between border-b border-border-subtle pb-4">
-                  <Link href="/employer/dashboard" className="flex items-center gap-2.5">
+                  <Link href="/employer" className="flex items-center gap-2.5">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-white shadow-xs">
                       <Icon name="layers" size={18} />
                     </span>
@@ -149,13 +150,7 @@ export function EmployerPortalShell({ children }: { children: ReactNode }) {
 
               <div className="flex shrink-0 items-center gap-2.5">
                 <NotificationBell area="employer" />
-                <Link
-                  href="/employer/messages"
-                  aria-label="Tin nhắn"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-subtle bg-white text-text-muted transition-colors hover:bg-surface-hover hover:text-text-strong"
-                >
-                  <Icon name="messages-square" size={18} />
-                </Link>
+                <MessagesBadgeLink area="employer" />
                 <Button as="a" href="/employer/jobs/new" size="sm" icon="plus">
                   <span className="hidden sm:inline">Đăng tin mới</span>
                   <span className="sm:hidden">Đăng tin</span>

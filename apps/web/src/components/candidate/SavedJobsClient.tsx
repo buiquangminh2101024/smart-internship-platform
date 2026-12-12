@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
 import { JobCard } from "@/components/ui/JobCard";
 import { ToastViewport, type ToastData } from "@/components/ui/Toast";
+import { Pagination } from "@/components/ui/Pagination";
 import { JOB_STATUS_LABEL, formatSalary, formatDeadline, isRecentlyPublished } from "@/lib/job-post-display";
 
 // ─── Toast helper ──────────────────────────────────────────────────────────
@@ -108,11 +109,19 @@ function SavedJobItem({ entry, onUnsave, isUnsaving }: SavedJobItemProps) {
 
 // ─── Main Component ─────────────────────────────────────────────────────────
 
+const PAGE_SIZE = 10;
+
 export function SavedJobsClient() {
   const { data: entries, isLoading, isError } = useSavedJobs();
   const unsaveMutation = useUnsaveJob();
   const { toasts, push, dismiss } = useToast();
   const [unsavingId, setUnsavingId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+
+  const totalEntries = entries?.length ?? 0;
+  const pageCount = Math.max(1, Math.ceil(totalEntries / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const pagedEntries = (entries ?? []).slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   async function handleUnsave(jobPostId: string) {
     setUnsavingId(jobPostId);
@@ -163,7 +172,7 @@ export function SavedJobsClient() {
       ) : (
         <div className="grid gap-4">
           <p className="text-sm text-text-muted">{entries.length} tin đã lưu</p>
-          {entries.map((entry) => (
+          {pagedEntries.map((entry) => (
             <SavedJobItem
               key={entry.id}
               entry={entry}
@@ -171,6 +180,16 @@ export function SavedJobsClient() {
               isUnsaving={unsavingId === entry.jobPostId}
             />
           ))}
+          <Pagination
+            page={safePage}
+            pageCount={pageCount}
+            onChange={(nextPage) => {
+              setPage(nextPage);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            label="Phân trang việc làm đã lưu"
+            className="mt-2"
+          />
         </div>
       )}
     </div>

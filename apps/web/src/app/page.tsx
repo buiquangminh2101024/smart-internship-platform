@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { CandidateHomeHeader } from "@/components/marketing/CandidateHomeHeader";
 import { LatestJobsSection } from "@/components/marketing/LatestJobsSection";
 import { FeaturedJobsSection } from "@/components/jobs/FeaturedJobsSection";
@@ -92,10 +93,20 @@ export default function CandidateHomePage() {
             </div>
           </div>
 
-          {/* Layered Floating Product Preview Card */}
+          {/* Layered Visual + Floating Product Preview Card */}
           <div className="relative hidden lg:col-span-5 lg:block">
             <div className="absolute -top-4 -right-4 -z-10 h-full w-full rounded-2xl border border-border-subtle bg-surface-page" />
-            <div className="grid gap-5 rounded-2xl border border-border-default bg-white p-6 shadow-[0_20px_48px_-12px_rgba(13,17,23,0.12)]">
+            <div className="grid gap-4 rounded-2xl border border-border-default bg-white p-5 shadow-[0_20px_48px_-12px_rgba(13,17,23,0.12)]">
+              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border-subtle bg-surface-page">
+                <Image
+                  src="/images/hero-candidate.webp"
+                  alt="Sinh viên thực tập trao đổi công việc cùng đồng đội tại văn phòng"
+                  fill
+                  priority
+                  sizes="(min-width: 1024px) 460px, 100vw"
+                  className="object-cover"
+                />
+              </div>
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 text-sm font-extrabold text-brand-700">
