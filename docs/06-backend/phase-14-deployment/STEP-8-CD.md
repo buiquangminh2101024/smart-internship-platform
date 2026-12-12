@@ -12,6 +12,7 @@ Hướng dẫn từng bước để mỗi lần merge PR vào `main` (CI xanh) t
   - Image GHCR **công khai**.
 
 Trong file này:
+
 - `<ACCOUNT_ID>` là mã tài khoản AWS (12 số, bấm vào tên tài khoản ở góc trên phải console);
 - `<SG_ID>` là ID của `sip-web-sg` (`sg-…`).
 
@@ -21,7 +22,7 @@ Trong file này:
 
 ## Cách hoạt động
 
-```
+```text
 Merge PR vào main
   └─▶ CI (ci.yml) chạy trên main ── xanh ──▶ CD (deploy.yml), nếu biến CD_AUTO_DEPLOY = true
         1. prepare : chọn commit, kiểm đủ biến repo
@@ -52,6 +53,7 @@ infra/scripts/deploy.sh trên EC2:
 | Log công khai | Repo public nên log Actions ai cũng xem được. Workflow che account ID; `deploy.sh` không in địa chỉ database và log container |
 
 **Chi phí: $0.**
+
 - GitHub Actions miễn phí cho repo public.
 - GHCR miễn phí cho image công khai.
 - OIDC provider và IAM role không tính phí.
@@ -90,15 +92,39 @@ IAM → **Roles** → **Create role**:
    - **GitHub repository:** `smart-internship-platform`.
    - **GitHub branch:** `main`.
    - **Next**.
-2. **Add permissions:** không chọn gì → **Next**. Quyền thêm ở bước 4.
-3. **Role name:** `sip-github-deploy` → kiểm phần *Trust policy*. Phải có dòng điều kiện:
+2. **Add permissions:** không chọn gì → **Next**. Quyền thêm ở bước 5.
+3. **Role name:** `sip-github-deploy` → **Create role**.
+4. **Sửa trust policy cho khớp định dạng GitHub đang gửi.** Wizard sinh điều kiện `repo:buiquangminh2101024/smart-internship-platform:ref:refs/heads/main`, nhưng GitHub gửi `sub` có kèm **ID cố định** của tài khoản và repo (`tên@ID`). Vì vậy điều kiện của wizard **không bao giờ khớp**, và workflow báo `Not authorized to perform sts:AssumeRoleWithWebIdentity`. Đã gặp ngày 2026-12-12, xác định qua CloudTrail.
+
+   Mở role → tab **Trust relationships** → **Edit trust policy** → thay toàn bộ bằng (chỉ thay `<ACCOUNT_ID>`):
 
    ```json
-   "token.actions.githubusercontent.com:sub": "repo:buiquangminh2101024/smart-internship-platform:ref:refs/heads/main"
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Principal": {
+           "Federated": "arn:aws:iam::<ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com"
+         },
+         "Action": "sts:AssumeRoleWithWebIdentity",
+         "Condition": {
+           "StringEquals": {
+             "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+             "token.actions.githubusercontent.com:sub": "repo:buiquangminh2101024@133204697/smart-internship-platform@1340773149:ref:refs/heads/main"
+           }
+         }
+       }
+     ]
+   }
    ```
 
-   Nếu console sinh `StringLike` với dấu `*` ở cuối thì vẫn được, miễn là có đúng repo và `refs/heads/main`. → **Create role**.
-4. Mở role vừa tạo → **Add permissions** → **Create inline policy** → tab **JSON** → dán (thay `<ACCOUNT_ID>`, `<SG_ID>`):
+   → **Update policy**.
+
+   - `133204697` là ID tài khoản GitHub `buiquangminh2101024`, `1340773149` là ID của repo. Đây là thông tin công khai, không phải bí mật.
+   - ID cố định an toàn hơn chỉ dùng tên: nếu repo bị xoá rồi ai đó tạo repo trùng tên, ID sẽ khác nên họ không lấy được quyền.
+   - Muốn kiểm GitHub thật sự gửi chuỗi gì: CloudTrail → **Event history** (region Singapore) → **Event name** = `AssumeRoleWithWebIdentity` → mở sự kiện → trường `userIdentity.userName`.
+5. Trong role → **Add permissions** → **Create inline policy** → tab **JSON** → dán (thay `<ACCOUNT_ID>`, `<SG_ID>`):
 
    ```json
    {
@@ -118,7 +144,7 @@ IAM → **Roles** → **Create role**:
    ```
 
    → **Next** → tên `sip-sg-ssh-toggle` → **Create policy**.
-5. Chép **ARN** của role (`arn:aws:iam::<ACCOUNT_ID>:role/sip-github-deploy`) để dùng ở 8.5.
+6. Chép **ARN** của role (`arn:aws:iam::<ACCOUNT_ID>:role/sip-github-deploy`) để dùng ở 8.5.
 
 ## 8.3. Khoá SSH riêng cho deploy
 
@@ -286,6 +312,8 @@ Sau đó trong lượt chạy bị lỗi → **Re-run failed jobs**. Image đã 
 Actions → **CD — Deploy to EC2** → **Run workflow** → Branch `main` → ô **Commit SHA**: điền SHA đầy đủ của bản muốn quay lại → **Run workflow**.
 
 - SHA lấy trong `~/sip-deploy-history.log` trên EC2, hoặc trang **Commits** của `main` trên GitHub (nút copy cạnh mỗi commit cho SHA đầy đủ).
+- **Chỉ quay lại được các commit có sẵn bước 8** (từ merge commit của PR bước 8 trở đi). Commit cũ hơn không có `infra/scripts/deploy.sh`, và compose của nó không đọc `SERVER_IMAGE`: deploy sẽ chạy nhầm image `*:local`, và lượt deploy sau đó báo `No such file`. Nếu lỡ làm, SSH vào EC2 bằng `sip-key.pem`, chạy `cd ~/sip && git checkout --detach origin/main`, rồi Run workflow lại với ô SHA để trống.
+- Quay lại **không cần commit nào**: `main` vẫn giữ bản mới, chỉ EC2 chạy bản cũ. Muốn chạy lại bản mới nhất thì Run workflow với ô SHA để trống. Chỉ khi muốn bỏ hẳn một thay đổi thì mới cần commit sửa (hoặc `git revert`) qua PR như bình thường.
 - Image của commit đó đã có trên GHCR, nên bỏ qua build, chỉ mất khoảng 2–4 phút.
 - **Migration không quay lại được.** Nếu bản mới đã thêm migration thì bản cũ chạy trên schema mới. Thường vẫn chạy được, vì migration hay chỉ thêm cột hoặc bảng. Nếu migration đổi tên hay xoá cột thì phải sửa tiến, không quay lại.
 - Trên EC2, `deploy.sh` giữ sẵn image của bản đang chạy và bản ngay trước, xoá các bản cũ hơn để đỡ tốn ổ đĩa.
@@ -312,7 +340,7 @@ Actions → **CD — Deploy to EC2** → **Run workflow** → Branch `main` → 
 |---|---|---|
 | Job `prepare` báo `Thiếu biến repo …` | Chưa tạo đủ biến ở 8.5 | Tạo biến còn thiếu (tên phải đúng chữ hoa) |
 | CD không tự chạy sau khi merge | `CD_AUTO_DEPLOY` khác `true`, hoặc CI trên `main` đỏ | Kiểm biến; xem lượt CI trên `main` |
-| `Could not assume role` / `Not authorized to perform sts:AssumeRoleWithWebIdentity` | Trust policy sai repo hoặc nhánh, hoặc chạy workflow từ nhánh khác `main` | IAM → role → **Trust relationships**: phải có `repo:buiquangminh2101024/smart-internship-platform:ref:refs/heads/main`. Run workflow phải chọn `main` |
+| `Could not assume role` / `Not authorized to perform sts:AssumeRoleWithWebIdentity` | Trust policy không khớp chuỗi `sub` GitHub gửi (thường gặp nhất: dùng nguyên điều kiện wizard sinh, thiếu `@ID`), sai ARN trong biến, hoặc chạy workflow từ nhánh khác `main` | CloudTrail → Event history → `AssumeRoleWithWebIdentity` → so `userIdentity.userName` với điều kiện `sub` trong trust policy (8.2 bước 4). Run workflow phải chọn `main` |
 | `UnauthorizedOperation … AuthorizeSecurityGroupIngress` | Inline policy sai `<ACCOUNT_ID>`/`<SG_ID>` hoặc sai region | Sửa ARN trong policy `sip-sg-ssh-toggle` |
 | `InvalidPermission.Duplicate` | Luật 22 cho IP này còn sót từ lượt trước | Xoá luật sót (bảng Vận hành), chạy lại |
 | `Host key verification failed` | `EC2_KNOWN_HOSTS` sai hoặc máy EC2 đã đổi khoá | Chạy lại `ssh-keyscan` (8.3), cập nhật secret |
