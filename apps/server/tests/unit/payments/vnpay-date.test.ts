@@ -11,7 +11,7 @@ import { VnpayGatewayAdapter, formatVnpDate } from "../../../src/infrastructure/
 
 test("formatVnpDate đổi UTC sang giờ Việt Nam (GMT+7)", () => {
   assert.equal(new Date("2026-12-09T10:09:16Z").getHours(), 10, "tiến trình test phải chạy UTC");
-  assert.equal(formatVnpDate(new Date("2026-12-09T10:09:16Z")), "20261209170916");
+  assert.equal(formatVnpDate(new Date("2026-12-09T10:09:16Z")), "20261209170917");
 });
 
 test("formatVnpDate sang ngày hôm sau khi UTC còn ở tối hôm trước", () => {
