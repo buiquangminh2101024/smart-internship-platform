@@ -67,10 +67,20 @@ main() {
   docker pull --quiet "$new_web" || rollback "không kéo được $new_web"
 
   echo "==> prisma migrate deploy"
-  local out rc=0
-  out="$(SERVER_IMAGE="$new_server" "${compose[@]}" run --rm --no-deps -T server npx prisma migrate deploy 2>&1)" || rc=$?
-  # Không in dòng có địa chỉ database: log Actions của repo public ai cũng xem được.
-  printf '%s\n' "$out" | grep -v -E 'Datasource|database ".*" at' || true
+  # Neon: migration phải dùng kết nối trực tiếp, không qua pooler. Pooler (PgBouncer, transaction
+  # mode) có thể trả lệnh mở khoá về một kết nối khác, làm advisory lock của Prisma kẹt lại và lần
+  # migrate sau báo "Timed out trying to acquire a postgres advisory lock" (gặp 2026-12-12).
+  # Kết nối trực tiếp = bỏ "-pooler" khỏi host. Giá trị không được in ra log.
+  local out rc=0 db_url run_env=()
+  db_url="$(grep -E '^DATABASE_URL=' "${ENV_FILE:-.env.production}" 2>/dev/null | tail -n 1 | cut -d= -f2- || true)"
+  db_url="${db_url%\"}"
+  db_url="${db_url#\"}"
+  if [[ "$db_url" == *-pooler.* ]]; then
+    run_env=(-e "DATABASE_URL=${db_url/-pooler./.}")
+  fi
+  out="$(SERVER_IMAGE="$new_server" "${compose[@]}" run --rm --no-deps -T "${run_env[@]}" server \
+    npx prisma migrate deploy 2>&1)" || rc=$?
+  printf '%s\n' "$out" | redact
   ((rc == 0)) || rollback "prisma migrate deploy lỗi"
 
   echo "==> Chạy image mới"
@@ -85,6 +95,12 @@ main() {
   echo "$(date -Is) OK $sha" >>"$history"
   cleanup_images "$registry" "$new_server" "$new_web" "$prev_server" "$prev_web"
   echo "==> Deploy xong: $sha"
+}
+
+# Log Actions của repo public ai cũng xem được: che địa chỉ database trong output của Prisma.
+redact() {
+  grep -v -E 'Datasource' |
+    sed -E 's#postgres(ql)?://[^[:space:]]+#<db-url>#g; s#[A-Za-z0-9.-]+\.(neon\.tech|amazonaws\.com)(:[0-9]+)?#<db-host>#g' || true
 }
 
 get_var() {
