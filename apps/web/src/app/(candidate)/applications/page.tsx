@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Pagination } from "@/components/ui/Pagination";
 import { useState } from "react";
 
 import { useRouter } from "next/navigation";
@@ -19,6 +20,7 @@ import { APPLICATION_STATUS_LABEL } from "@/lib/application-status";
 import { formatVnDate } from "@/lib/dashboard-format";
 
 const INACTIVE_JOB_STATUSES: ReadonlySet<JobPostStatus> = new Set(["CLOSED", "EXPIRED", "TAKEN_DOWN"]);
+const PAGE_SIZE = 10;
 
 export default function ApplicationsPage() {
   const { data: applications, isLoading, isError } = useCandidateApplications();
@@ -35,6 +37,19 @@ export default function ApplicationsPage() {
   
   const [dialog, setDialog] = useState<{ isOpen: boolean; title: string; message: string; type: "success" | "error" | "info"; onConfirm?: () => void; isDestructive?: boolean; hideCancel?: boolean }>({ isOpen: false, title: "", message: "", type: "info" });
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [page, setPage] = useState(1);
+
+  const filteredApplications = (applications ?? []).filter((app) => {
+    if (statusFilter === "ALL") return true;
+    if (statusFilter === "IN_REVIEW") return app.status === "PENDING" || app.status === "REVIEWING";
+    if (statusFilter === "INTERVIEW") return app.status === "SHORTLISTED" || app.status === "INTERVIEWING";
+    if (statusFilter === "ACCEPTED") return app.status === "ACCEPTED";
+    if (statusFilter === "CLOSED") return app.status === "REJECTED" || app.status === "CANCELLED" || app.status === "JOB_CLOSED";
+    return true;
+  });
+  const pageCount = Math.max(1, Math.ceil(filteredApplications.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const pagedApplications = filteredApplications.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const handleCancel = (id: string) => {
     setDialog({
@@ -132,7 +147,10 @@ export default function ApplicationsPage() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setStatusFilter(tab.id)}
+                onClick={() => {
+                  setStatusFilter(tab.id);
+                  setPage(1);
+                }}
                 className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                   statusFilter === tab.id
                     ? "bg-pine-600 text-white"
@@ -149,16 +167,7 @@ export default function ApplicationsPage() {
             ))}
           </div>
 
-          {applications
-            .filter((app) => {
-              if (statusFilter === "ALL") return true;
-              if (statusFilter === "IN_REVIEW") return app.status === "PENDING" || app.status === "REVIEWING";
-              if (statusFilter === "INTERVIEW") return app.status === "SHORTLISTED" || app.status === "INTERVIEWING";
-              if (statusFilter === "ACCEPTED") return app.status === "ACCEPTED";
-              if (statusFilter === "CLOSED") return app.status === "REJECTED" || app.status === "CANCELLED" || app.status === "JOB_CLOSED";
-              return true;
-            })
-            .map((app) => {
+          {pagedApplications.map((app) => {
             const jobInactive = INACTIVE_JOB_STATUSES.has(app.jobPost.status);
             const showJobStatus = jobInactive && (app.status === "PENDING" || app.status === "REVIEWING");
             return (
@@ -220,6 +229,16 @@ export default function ApplicationsPage() {
               </Card>
             );
           })}
+          <Pagination
+            page={safePage}
+            pageCount={pageCount}
+            onChange={(nextPage) => {
+              setPage(nextPage);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            label="Phân trang lịch sử ứng tuyển"
+            className="mt-2"
+          />
         </div>
       )}
       

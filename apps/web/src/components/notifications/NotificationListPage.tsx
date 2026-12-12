@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Notification } from "@sip/shared-types";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
+import { Pagination } from "@/components/ui/Pagination";
+import { useCursorPagination } from "@/hooks/useCursorPagination";
 import type { AuthArea } from "@/lib/auth-area";
 import {
   fetchNotifications,
@@ -23,11 +25,22 @@ export function NotificationListPage({ area }: { area: AuthArea }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [cursor, setCursor] = useState<string | undefined>(undefined);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["notifications", area, "list", unreadOnly, cursor],
-    queryFn: () => fetchNotifications(area, { unreadOnly, ...(cursor ? { cursor } : {}) }),
+  const query = useInfiniteQuery({
+    queryKey: ["notifications", area, "list", unreadOnly],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      fetchNotifications(area, { unreadOnly, ...(pageParam ? { cursor: pageParam } : {}) }),
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.nextCursor : undefined),
+  });
+
+  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const { page, pageCount, pagedItems, setPage, goToPage } = useCursorPagination({
+    items,
+    hasNextPage: Boolean(query.hasNextPage),
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: () => query.fetchNextPage(),
+    pageSize: 15,
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["notifications", area] });
@@ -44,16 +57,13 @@ export function NotificationListPage({ area }: { area: AuthArea }) {
 
   function handleFilterChange(next: boolean) {
     setUnreadOnly(next);
-    // Cursor thuộc về bộ lọc cũ — giữ lại sẽ phân trang sai.
-    setCursor(undefined);
+    setPage(1);
   }
 
   function handleOpen(notification: Notification) {
     if (!notification.isRead) readOne.mutate(notification.id);
     if (notification.link) router.push(notification.link);
   }
-
-  const items = data?.items ?? [];
 
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-6 px-6 py-12">
@@ -73,7 +83,7 @@ export function NotificationListPage({ area }: { area: AuthArea }) {
         </Button>
       </div>
 
-      {isLoading ? (
+      {query.isLoading ? (
         <p className="text-sm text-text-muted">Đang tải...</p>
       ) : items.length === 0 ? (
         <p className="text-sm text-text-muted">
@@ -81,7 +91,7 @@ export function NotificationListPage({ area }: { area: AuthArea }) {
         </p>
       ) : (
         <div className="grid gap-2">
-          {items.map((notification) => (
+          {pagedItems.map((notification) => (
             <Card key={notification.id} padding="md">
               <button
                 type="button"
@@ -108,21 +118,14 @@ export function NotificationListPage({ area }: { area: AuthArea }) {
         </div>
       )}
 
-      {data?.hasMore && data.nextCursor ? (
-        <div>
-          <Button variant="secondary" size="sm" onClick={() => setCursor(data.nextCursor)}>
-            Xem thêm
-          </Button>
-        </div>
-      ) : null}
-
-      {cursor ? (
-        <div>
-          <Button variant="ghost" size="sm" onClick={() => setCursor(undefined)}>
-            Về trang đầu
-          </Button>
-        </div>
-      ) : null}
+      <Pagination
+        page={page}
+        pageCount={pageCount}
+        onChange={(nextPage) => {
+          void goToPage(nextPage).then(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+        }}
+        label="Phân trang thông báo"
+      />
     </div>
   );
 }

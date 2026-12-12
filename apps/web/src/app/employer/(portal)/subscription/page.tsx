@@ -12,6 +12,8 @@ import { SubscriptionStatusCard } from "@/components/employer/SubscriptionStatus
 import { PromotionBalanceCard } from "@/components/employer/PromotionBalanceCard";
 import { PromotionPurchaseSection } from "@/components/employer/PromotionPurchaseSection";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Pagination } from "@/components/ui/Pagination";
+import { useCursorPagination } from "@/hooks/useCursorPagination";
 import { usePromotionBalance } from "@/hooks/useJobPromotions";
 import { formatVnd, redirectToGateway } from "@/lib/payment-checkout";
 
@@ -30,7 +32,20 @@ function formatDate(iso: string): string {
 
 export default function EmployerSubscriptionPage() {
   const checkout = useCheckout();
-  const { data: history } = useSubscriptionHistory();
+  const historyQuery = useSubscriptionHistory();
+  const historyItems = historyQuery.data?.pages.flatMap((p) => p.items) ?? [];
+  const {
+    page: historyPage,
+    pageCount: historyPageCount,
+    pagedItems: pagedHistoryItems,
+    goToPage: goToHistoryPage,
+  } = useCursorPagination({
+    items: historyItems,
+    hasNextPage: Boolean(historyQuery.hasNextPage),
+    isFetchingNextPage: historyQuery.isFetchingNextPage,
+    fetchNextPage: () => historyQuery.fetchNextPage(),
+    pageSize: 10,
+  });
   const [checkingOutPlanId, setCheckingOutPlanId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastData[]>([]);
   // AD-30 đợt 2 — mua gói mới khi còn lượt mua lẻ chưa dùng: lượt lẻ hết cùng gói hiện tại.
@@ -92,7 +107,7 @@ export default function EmployerSubscriptionPage() {
         <PlanList onCheckout={requestCheckout} checkingOutPlanId={checkingOutPlanId} />
       </div>
 
-      {history && history.items.length > 0 ? (
+      {historyItems.length > 0 ? (
         <div className="grid gap-3">
           <h2 className="text-lg font-semibold text-text-strong">Lịch sử mua gói</h2>
           <Card padding="none" className="overflow-x-auto">
@@ -106,7 +121,7 @@ export default function EmployerSubscriptionPage() {
                 </tr>
               </thead>
               <tbody>
-                {history.items.map((item) => (
+                {pagedHistoryItems.map((item) => (
                   <tr key={item.id} className="border-t border-border-subtle">
                     <td className="px-4 py-3 text-text-strong">{item.plan.name}</td>
                     <td className="px-4 py-3">{formatVnd(item.plan.price)}</td>
@@ -121,6 +136,12 @@ export default function EmployerSubscriptionPage() {
               </tbody>
             </table>
           </Card>
+          <Pagination
+            page={historyPage}
+            pageCount={historyPageCount}
+            onChange={(nextPage) => void goToHistoryPage(nextPage)}
+            label="Phân trang lịch sử mua gói"
+          />
         </div>
       ) : null}
 

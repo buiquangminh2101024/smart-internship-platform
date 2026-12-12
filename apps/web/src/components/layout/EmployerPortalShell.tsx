@@ -17,7 +17,6 @@ import { SocketProvider } from "@/components/realtime/SocketProvider";
 
 const NAV_ITEMS: SideNavItem[] = [
   { label: "Tổng quan", icon: "layout-dashboard", href: "/employer/dashboard" },
-  { label: "Thông báo", icon: "bell", href: "/employer/notifications" },
   { label: "Tin tuyển dụng", icon: "briefcase", href: "/employer/jobs", matchNested: true },
   { label: "Ứng viên", icon: "users", href: "/employer/applications", matchNested: true },
   { label: "Lịch phỏng vấn", icon: "calendar-days", href: "/employer/interviews" },
@@ -25,6 +24,7 @@ const NAV_ITEMS: SideNavItem[] = [
   { label: "Tin nhắn", icon: "messages-square", href: "/employer/messages", matchNested: true },
   { label: "Hồ sơ công ty", icon: "building-2", href: "/employer/profile" },
   { label: "Gói dịch vụ", icon: "credit-card", href: "/employer/subscription", matchNested: true },
+  { label: "Thông báo", icon: "bell", href: "/employer/notifications" },
   { label: "Cài đặt", icon: "settings", href: "/employer/settings" },
 ];
 

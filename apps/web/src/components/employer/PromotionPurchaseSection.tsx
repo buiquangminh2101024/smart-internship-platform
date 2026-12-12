@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { JobPromotionProductDto, JobPromotionType, PaymentProvider } from "@sip/shared-types";
 import { useEmployerMe } from "@/hooks/useEmployerMe";
 import { usePromotionBalance, usePromotionCheckout, usePromotionProducts, usePromotionPurchases } from "@/hooks/useJobPromotions";
+import { useCursorPagination } from "@/hooks/useCursorPagination";
 import { formatVnDate } from "@/lib/dashboard-format";
 import { PROMOTION_TYPE_DESCRIPTION, PROMOTION_TYPE_ICON, PROMOTION_TYPE_LABEL, PROMOTION_UNIT_LABEL, PURCHASE_STATUS_LABEL, purchaseErrorMessage } from "@/lib/job-promotions";
 import { PAYMENT_PROVIDERS, formatVnd, redirectToGateway } from "@/lib/payment-checkout";
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { Pagination } from "@/components/ui/Pagination";
 
 // Khối "Mua thêm lượt" + lịch sử mua lẻ ở /employer/subscription (AD-30 đợt 2,
 // docs/05-frontend/phases/job-promotions/PLAN.md F4b). Neo `#mua-luot` để nút
@@ -69,8 +71,16 @@ function TypeOption({
 }
 
 function PurchaseHistory() {
-  const { data } = usePromotionPurchases();
-  if (!data || data.items.length === 0) return null;
+  const query = usePromotionPurchases();
+  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const { page, pageCount, pagedItems, goToPage } = useCursorPagination({
+    items,
+    hasNextPage: Boolean(query.hasNextPage),
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: () => query.fetchNextPage(),
+    pageSize: 10,
+  });
+  if (items.length === 0) return null;
   return (
     <div className="grid gap-3">
       <h3 className="text-base font-semibold text-text-strong">Lịch sử mua lượt</h3>
@@ -87,7 +97,7 @@ function PurchaseHistory() {
             </tr>
           </thead>
           <tbody>
-            {data.items.map((item) => {
+            {pagedItems.map((item) => {
               // Lần mua đã thanh toán nhưng gói của nó đã hết hạn hoặc bị thay bằng gói mới (Q4).
               const lapsed = item.status === "ACTIVE" && item.subscriptionState !== "ACTIVE";
               const replaced = lapsed && item.subscriptionState === "REPLACED";
@@ -118,7 +128,13 @@ function PurchaseHistory() {
           </tbody>
         </table>
       </Card>
-      {data.items.some((item) => item.status === "ACTIVE" && item.subscriptionState !== "ACTIVE") ? (
+      <Pagination
+        page={page}
+        pageCount={pageCount}
+        onChange={(nextPage) => void goToPage(nextPage)}
+        label="Phân trang lịch sử mua lượt"
+      />
+      {items.some((item) => item.status === "ACTIVE" && item.subscriptionState !== "ACTIVE") ? (
         <p className="text-[13px] text-text-muted">
           Lượt mua lẻ đi cùng gói lúc mua. Khi gói hết hạn hoặc bạn mua gói mới, lượt chưa dùng của lần mua đó không còn dùng được.
         </p>

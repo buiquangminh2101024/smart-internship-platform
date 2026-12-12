@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ToastViewport, type ToastData } from "@/components/ui/Toast";
+import { Pagination } from "@/components/ui/Pagination";
 import { RowCheckbox, SelectionBar, TriStateCheckbox } from "@/components/interviews/SelectionBar";
 import { useInterviewActions } from "@/components/interviews/useInterviewActions";
 import { formatVnDayMonth, vnTodayIso } from "@/lib/dashboard-format";
@@ -20,6 +21,7 @@ import type { ApplicationMatchSummary, ApplicationStatus, EmployerInterview } fr
 
 // Xếp hạng ứng viên (A3, AD-13 mục 9) — docs/05-frontend/phases/candidate-ranker/PLAN.md.
 type SortMode = "newest" | "match";
+const PAGE_SIZE = 10;
 
 function hasCoverLetter(app: { coverLetter?: string | null }): boolean {
   return !!app.coverLetter?.trim();
@@ -86,6 +88,7 @@ export default function EmployerJobApplicationsPage() {
   const [statusFilter, setStatusFilter] = useState<ApplicationStatus | "">("");
   // null: người dùng chưa tự chọn ⇒ mặc định "Phù hợp nhất" khi có điểm (AD-25, F3).
   const [sortMode, setSortMode] = useState<SortMode | null>(null);
+  const [page, setPage] = useState(1);
 
   const { data: applications, isLoading, isError } = useEmployerJobApplications(jobId, statusFilter ? statusFilter : undefined);
   // Điểm tham khảo, ghép theo applicationId. Trang này chấm trực tiếp nên có điểm cả với tin đã đóng.
@@ -99,6 +102,9 @@ export default function EmployerJobApplicationsPage() {
     applications && effectiveSortMode === "match"
       ? sortApplicationsByMatch(applications, matchByApplication)
       : applications;
+  const pageCount = Math.max(1, Math.ceil((displayedApplications?.length ?? 0) / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const pagedApplications = (displayedApplications ?? []).slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   // Lịch phỏng vấn (FE-5): hồ sơ chờ đặt lịch của tin này chọn được; hồ sơ đã có lịch hiện ngày.
   const { data: awaiting } = useAwaitingSchedule(jobId);
@@ -120,7 +126,7 @@ export default function EmployerJobApplicationsPage() {
     },
   });
   const { selected, toggle } = interviewActions;
-  const selectableInView = (displayedApplications ?? []).flatMap((app) => {
+  const selectableInView = pagedApplications.flatMap((app) => {
     const item = awaitingById.get(app.id);
     return item ? [item] : [];
   });
@@ -144,7 +150,10 @@ export default function EmployerJobApplicationsPage() {
         <select 
           className="border rounded p-2"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as ApplicationStatus | "")}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as ApplicationStatus | "");
+            setPage(1);
+          }}
         >
           <option value="">Tất cả</option>
           {APPLICATION_STATUSES.map((status) => (
@@ -157,7 +166,10 @@ export default function EmployerJobApplicationsPage() {
         <select
           className="border rounded p-2"
           value={effectiveSortMode}
-          onChange={(e) => setSortMode(e.target.value as SortMode)}
+          onChange={(e) => {
+            setSortMode(e.target.value as SortMode);
+            setPage(1);
+          }}
         >
           <option value="newest">Mới nhất</option>
           <option value="match" disabled={!matchesReady}>
@@ -206,7 +218,7 @@ export default function EmployerJobApplicationsPage() {
               </tr>
             </thead>
             <tbody>
-              {displayedApplications.map(app => {
+              {pagedApplications.map(app => {
                 const awaitingItem = awaitingById.get(app.id);
                 const upcomingInterview = upcomingByApplication.get(app.id);
                 const isSelected = selected.has(app.id);
@@ -271,6 +283,18 @@ export default function EmployerJobApplicationsPage() {
           </table>
         </div>
       )}
+
+      {displayedApplications && displayedApplications.length > 0 ? (
+        <Pagination
+          page={safePage}
+          pageCount={pageCount}
+          onChange={(nextPage) => {
+            setPage(nextPage);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          label="Phân trang danh sách ứng viên"
+        />
+      ) : null}
 
       <SelectionBar
         count={selected.size}
