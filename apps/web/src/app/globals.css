@@ -16,7 +16,7 @@
  * Token màu thương hiệu InternHub, giao diện v3 (AD-33 trong
  * docs/02-architecture/ARCHITECTURE_DECISIONS.md):
  * - Cobalt: Candidate và trang công khai (mặc định).
- * - Violet: Employer.
+ * - Teal (`tealbrand-*`): Employer.
  * - Amber (`amberbrand-*`): Admin.
  * - Marigold: "đang chờ con người xử lý", không dùng làm màu chính hay màu huỷ.
  * Thang pine/indigo/plum ngay dưới đây là di sản của bản v1 (AD-3), còn giữ vì
@@ -89,6 +89,16 @@
   --color-violet-700: #5b21b6;
   --color-violet-800: #2e1065;
 
+  --color-tealbrand-50: #f0fdfa;
+  --color-tealbrand-100: #ccfbf1;
+  --color-tealbrand-200: #99f6e4;
+  --color-tealbrand-300: #5eead4;
+  --color-tealbrand-400: #2dd4bf;
+  --color-tealbrand-500: #0d9488;
+  --color-tealbrand-600: #0f766e;
+  --color-tealbrand-700: #115e59;
+  --color-tealbrand-800: #134e4a;
+
   --color-amberbrand-50: #fffbeb;
   --color-amberbrand-100: #fef3c7;
   --color-amberbrand-200: #fde68a;
@@ -157,15 +167,15 @@
  * Đổi màu thương hiệu theo khu vực actor (AD-7).
  */
 [data-role="employer"] {
-  --color-brand-50: var(--color-violet-50);
-  --color-brand-100: var(--color-violet-100);
-  --color-brand-200: var(--color-violet-200);
-  --color-brand-300: var(--color-violet-300);
-  --color-brand-400: var(--color-violet-400);
-  --color-brand-500: var(--color-violet-500);
-  --color-brand-600: var(--color-violet-600);
-  --color-brand-700: var(--color-violet-700);
-  --color-brand-800: var(--color-violet-800);
+  --color-brand-50: var(--color-tealbrand-50);
+  --color-brand-100: var(--color-tealbrand-100);
+  --color-brand-200: var(--color-tealbrand-200);
+  --color-brand-300: var(--color-tealbrand-300);
+  --color-brand-400: var(--color-tealbrand-400);
+  --color-brand-500: var(--color-tealbrand-500);
+  --color-brand-600: var(--color-tealbrand-600);
+  --color-brand-700: var(--color-tealbrand-700);
+  --color-brand-800: var(--color-tealbrand-800);
 }
 
 [data-role="admin"] {
