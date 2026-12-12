@@ -10,9 +10,9 @@ import { Icon } from "@/components/ui/Icon";
 import { NotificationBell } from "@/components/layout/NotificationBell";
 
 const NAV_LINKS = [
-  { label: "Việc thực tập", href: "/jobs" },    { label: "Công ty", href: "/companies" },
-  
-  { label: "Cẩm nang", href: "/" },
+  { label: "Việc thực tập", href: "/jobs" },
+  { label: "Công ty", href: "/companies" },
+  { label: "Cẩm nang", href: "/guides" },
   { label: "Dành cho doanh nghiệp", href: "/employer" },
 ];
 

@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 
 const NAV_LINKS = [
-  { label: "Vì sao chọn InternHub", href: "/employer" },
-  { label: "Cách hoạt động", href: "/employer" },
+  { label: "Vì sao chọn InternHub", href: "/employer#vi-sao-chon" },
+  { label: "Cách hoạt động", href: "/employer#cach-hoat-dong" },
   { label: "Dành cho sinh viên", href: "/" },
 ];
 

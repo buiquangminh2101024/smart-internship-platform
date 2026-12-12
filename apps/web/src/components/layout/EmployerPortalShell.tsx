@@ -89,7 +89,7 @@ export function EmployerPortalShell({ children }: { children: ReactNode }) {
             header={
               <div className="grid gap-3">
                 <div className="flex items-center justify-between border-b border-border-subtle pb-4">
-                  <Link href="/employer/dashboard" className="flex items-center gap-2.5">
+                  <Link href="/employer" className="flex items-center gap-2.5">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-white shadow-xs">
                       <Icon name="layers" size={18} />
                     </span>

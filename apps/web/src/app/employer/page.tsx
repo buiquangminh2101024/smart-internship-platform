@@ -114,7 +114,7 @@ export default function EmployerHomePage() {
         </div>
       </section>
 
-      <section className="mx-auto grid w-full max-w-7xl gap-6 px-6 py-16">
+      <section id="vi-sao-chon" className="mx-auto grid w-full max-w-7xl scroll-mt-20 gap-6 px-6 py-16">
         <div className="grid max-w-xl gap-2">
           <span className="text-xs font-bold tracking-wider text-brand-600 uppercase">Lợi ích nổi bật</span>
           <h2 className="text-2xl font-extrabold tracking-tight text-text-strong sm:text-3xl">
@@ -134,7 +134,7 @@ export default function EmployerHomePage() {
         </div>
       </section>
 
-      <section id="cach-hoat-dong" className="border-y border-border-subtle bg-white">
+      <section id="cach-hoat-dong" className="scroll-mt-20 border-y border-border-subtle bg-white">
         <div className="mx-auto grid max-w-7xl gap-8 px-6 py-16">
           <div>
             <span className="text-xs font-bold tracking-wider text-brand-600 uppercase">Quy trình tuyển dụng</span>
