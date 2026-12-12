@@ -99,16 +99,11 @@ export function NotificationBell({ area }: { area: AuthArea }) {
   const messageCount = unreadMessages?.count ?? 0;
   const items = preview?.items.slice(0, PREVIEW_COUNT) ?? [];
 
-  const ariaParts = [
-    count > 0 ? `${count} thông báo chưa đọc` : null,
-    messageCount > 0 ? `${messageCount} hội thoại có tin nhắn mới` : null,
-  ].filter(Boolean);
-
   return (
     <div ref={panelRef} className="relative">
       <button
         type="button"
-        aria-label={ariaParts.length > 0 ? `Thông báo (${ariaParts.join(", ")})` : "Thông báo"}
+        aria-label={count > 0 ? `Thông báo (${count} chưa đọc)` : "Thông báo"}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
@@ -118,12 +113,6 @@ export function NotificationBell({ area }: { area: AuthArea }) {
         {count > 0 ? (
           <span className="absolute -right-0.5 -top-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-semibold leading-[18px] text-white">
             {count > 99 ? "99+" : count}
-          </span>
-        ) : null}
-        {/* Badge riêng cho tin nhắn — tách khỏi badge thông báo nghiệp vụ. */}
-        {messageCount > 0 ? (
-          <span className="absolute -bottom-0.5 -right-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-brand-600 px-1 text-[11px] font-semibold leading-[18px] text-white">
-            {messageCount > 99 ? "99+" : messageCount}
           </span>
         ) : null}
       </button>

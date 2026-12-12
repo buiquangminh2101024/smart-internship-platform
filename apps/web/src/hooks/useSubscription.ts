@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import type {
   CheckoutRequest,
   CheckoutResponse,
@@ -33,11 +33,16 @@ export function useSubscriptionPlans() {
   });
 }
 
-/** GET /subscriptions/history — lịch sử CompanySubscription (cursor, chỉ lấy trang đầu cho bảng đơn giản ở /employer/subscription). */
+/** GET /subscriptions/history — lịch sử CompanySubscription phân trang theo cursor. */
 export function useSubscriptionHistory() {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["subscriptionHistory"],
-    queryFn: () => apiFetch<PaginatedResponse<CompanySubscriptionSummary>>("employer", "/subscriptions/history"),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
+      const qs = pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : "";
+      return apiFetch<PaginatedResponse<CompanySubscriptionSummary>>("employer", `/subscriptions/history${qs}`);
+    },
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.nextCursor : undefined),
   });
 }
 

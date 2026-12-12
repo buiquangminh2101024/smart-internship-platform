@@ -1,7 +1,19 @@
 import Link from "next/link";
 
-// Mục chưa có trang thật để `href="#"`; mục có `href` thì là link thật.
-const ITEM_HREF: Record<string, string> = { "Liên hệ hỗ trợ": "/support" };
+const ITEM_HREF: Record<string, string> = {
+  "Tìm việc thực tập": "/jobs",
+  "Cẩm nang viết CV": "/cv-guide",
+  "Công ty đã xác thực": "/companies",
+  "Đăng tin tuyển dụng": "/employer",
+  "Xác thực doanh nghiệp": "/employer-verification",
+  "Giá dịch vụ": "/pricing",
+  "Về chúng tôi": "/about",
+  "Tuyển dụng": "/careers",
+  "Liên hệ hỗ trợ": "/support",
+  "Điều khoản sử dụng": "/terms",
+  "Chính sách dữ liệu cá nhân": "/privacy",
+  "Xử lý báo cáo vi phạm": "/report-policy",
+};
 
 const COLUMNS = [
   { title: "Sinh viên", items: ["Tìm việc thực tập", "Cẩm nang viết CV", "Công ty đã xác thực"] },
@@ -13,7 +25,7 @@ const COLUMNS = [
 export function SiteFooter() {
   return (
     <footer className="border-t border-border-subtle bg-[#0d1117] px-6 py-14 text-slate-300">
-      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 md:grid-cols-5">
+      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 md:grid-cols-6">
         <div className="col-span-2 grid content-start gap-3">
           <span className="text-xl font-extrabold tracking-tight text-white">
             Intern<span className="text-brand-400">Hub</span>

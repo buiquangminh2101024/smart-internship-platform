@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import type { Company, CompanyVerificationStatus, PaginatedResponse } from "@sip/shared-types";
 import { apiFetch } from "@/lib/api-client";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Pagination } from "@/components/ui/Pagination";
+import { useCursorPagination } from "@/hooks/useCursorPagination";
 
 const STATUS_LABEL: Record<CompanyVerificationStatus, { label: string; tone: "success" | "warning" | "danger" }> = {
   VERIFIED: { label: "Đã xác thực", tone: "success" },
@@ -24,9 +26,26 @@ const FILTERS: { value: CompanyVerificationStatus | "ALL"; label: string }[] = [
 export default function AdminCompaniesPage() {
   const [status, setStatus] = useState<CompanyVerificationStatus | "ALL">("PENDING");
 
-  const { data, isLoading } = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ["admin-companies", status],
-    queryFn: () => apiFetch<PaginatedResponse<Company>>("admin", `/companies${status === "ALL" ? "" : `?status=${status}`}`),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (status !== "ALL") params.set("status", status);
+      if (pageParam) params.set("cursor", pageParam);
+      const qs = params.toString();
+      return apiFetch<PaginatedResponse<Company>>("admin", `/companies${qs ? `?${qs}` : ""}`);
+    },
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.nextCursor : undefined),
+  });
+
+  const companies = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const { page, pageCount, pagedItems, setPage, goToPage } = useCursorPagination({
+    items: companies,
+    hasNextPage: Boolean(query.hasNextPage),
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: () => query.fetchNextPage(),
+    pageSize: 10,
   });
 
   return (
@@ -38,19 +57,27 @@ export default function AdminCompaniesPage() {
 
       <div className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
-          <Button key={f.value} variant={status === f.value ? "primary" : "secondary"} size="sm" onClick={() => setStatus(f.value)}>
+          <Button
+            key={f.value}
+            variant={status === f.value ? "primary" : "secondary"}
+            size="sm"
+            onClick={() => {
+              setStatus(f.value);
+              setPage(1);
+            }}
+          >
             {f.label}
           </Button>
         ))}
       </div>
 
-      {isLoading ? (
+      {query.isLoading ? (
         <p className="text-sm text-text-muted">Đang tải...</p>
-      ) : !data || data.items.length === 0 ? (
+      ) : companies.length === 0 ? (
         <p className="text-sm text-text-muted">Không có công ty nào.</p>
       ) : (
         <div className="grid gap-3">
-          {data.items.map((company) => {
+          {pagedItems.map((company) => {
             const statusInfo = STATUS_LABEL[company.verificationStatus];
             return (
               <Card key={company.id} padding="md" className="flex items-center justify-between gap-4">
@@ -67,6 +94,15 @@ export default function AdminCompaniesPage() {
               </Card>
             );
           })}
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            onChange={(nextPage) => {
+              void goToPage(nextPage).then(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+            }}
+            label="Phân trang danh sách công ty"
+            className="mt-2"
+          />
         </div>
       )}
     </div>

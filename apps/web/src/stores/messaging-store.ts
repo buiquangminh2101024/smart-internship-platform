@@ -3,6 +3,7 @@ import type { Conversation, DeleteConversationResponse, Message } from "@sip/sha
 import { apiFetch } from "../lib/api-client";
 
 interface MessagingState {
+  area: "candidate" | "employer" | null;
   conversations: Conversation[];
   activeConversationId: string | null;
   messages: Record<string, Message[]>; // conversationId -> messages
@@ -12,9 +13,10 @@ interface MessagingState {
   // socket "new_message" có thể tạo `messages[id]` (chỉ 1 tin) trước khi lịch
   // sử từng được tải, khiến UI tưởng nhầm là đã có đủ dữ liệu.
   hasFetchedMessages: Record<string, boolean>;
+  hasMoreMessages: Record<string, boolean>;
 
   fetchConversations: (area: "candidate" | "employer") => Promise<void>;
-  fetchMessages: (area: "candidate" | "employer", conversationId: string) => Promise<void>;
+  fetchMessages: (area: "candidate" | "employer", conversationId: string, cursor?: string) => Promise<void>;
   setActiveConversationId: (id: string | null) => void;
   appendMessage: (conversationId: string, message: Message) => void;
   markAsRead: (area: "candidate" | "employer", conversationId: string) => Promise<void>;
@@ -24,34 +26,61 @@ interface MessagingState {
 }
 
 export const useMessagingStore = create<MessagingState>((set, get) => ({
+  area: null,
   conversations: [],
   activeConversationId: null,
   messages: {},
   isLoadingConversations: false,
   isLoadingMessages: {},
   hasFetchedMessages: {},
+  hasMoreMessages: {},
 
   fetchConversations: async (area) => {
-    set({ isLoadingConversations: true });
+    const areaChanged = get().area !== area;
+    if (areaChanged) {
+      // Xoá ngay trạng thái của khu vực/tài khoản trước đó để tránh activeConversationId cũ
+      // kích hoạt markAsRead / fetchMessages nhầm sang area mới (gây 403).
+      set({
+        area,
+        conversations: [],
+        activeConversationId: null,
+        messages: {},
+        isLoadingMessages: {},
+        hasFetchedMessages: {},
+        hasMoreMessages: {},
+        isLoadingConversations: true,
+      });
+    } else {
+      set({ isLoadingConversations: true });
+    }
     try {
       const res = await apiFetch<Conversation[]>(
         area,
         "/conversations"
       );
-      set({ conversations: res });
+      set((state) => {
+        const stillValid = state.activeConversationId
+          ? res.some((c) => c.id === state.activeConversationId)
+          : false;
+        return {
+          conversations: res,
+          activeConversationId: stillValid ? state.activeConversationId : null,
+        };
+      });
     } finally {
       set({ isLoadingConversations: false });
     }
   },
 
-  fetchMessages: async (area, conversationId) => {
+  fetchMessages: async (area, conversationId, cursor) => {
     set((state) => ({
       isLoadingMessages: { ...state.isLoadingMessages, [conversationId]: true },
     }));
     try {
+      const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
       const res = await apiFetch<{ items: Message[]; hasMore: boolean }>(
         area,
-        `/conversations/${conversationId}/messages`
+        `/conversations/${conversationId}/messages${query}`
       );
       // Items are returned desc, we want to display them chronologically
       const fetched = res.items.slice().reverse();
@@ -67,6 +96,7 @@ export const useMessagingStore = create<MessagingState>((set, get) => ({
         return {
           messages: { ...state.messages, [conversationId]: merged },
           hasFetchedMessages: { ...state.hasFetchedMessages, [conversationId]: true },
+          hasMoreMessages: { ...state.hasMoreMessages, [conversationId]: res.hasMore },
         };
       });
     } finally {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   AdminJobPromotionStatsDto,
   ApplyJobPromotionResponse,
@@ -106,11 +106,16 @@ export function usePromotionCheckout() {
   });
 }
 
-/** GET /employer/promotion-purchases — trang đầu lịch sử mua lẻ, mới nhất trước. */
+/** GET /employer/promotion-purchases — lịch sử mua lẻ phân trang theo cursor, mới nhất trước. */
 export function usePromotionPurchases() {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["promotionPurchases"],
-    queryFn: () => apiFetch<PaginatedResponse<JobPromotionPurchaseDto>>("employer", "/employer/promotion-purchases"),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => {
+      const qs = pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : "";
+      return apiFetch<PaginatedResponse<JobPromotionPurchaseDto>>("employer", `/employer/promotion-purchases${qs}`);
+    },
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.nextCursor : undefined),
   });
 }
 

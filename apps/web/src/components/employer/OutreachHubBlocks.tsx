@@ -13,6 +13,8 @@ import { formatNumber } from "@/lib/dashboard-format";
 import { formatDeadline, JOB_STATUS_LABEL } from "@/lib/job-post-display";
 import { Select } from "@/components/ui/Select";
 import { StatCard } from "@/components/ui/StatCard";
+import { Pagination } from "@/components/ui/Pagination";
+import { useCursorPagination } from "@/hooks/useCursorPagination";
 import { BlockError, BlockSkeleton } from "@/components/dashboard/BlockState";
 import { DashButton } from "@/components/dashboard/DashButton";
 import { Panel, PanelHead } from "@/components/dashboard/Panel";
@@ -350,6 +352,13 @@ export interface CompanyInvitationsPanelProps {
 export function CompanyInvitationsPanel({ filter, jobs, onFilterChange, onReset }: CompanyInvitationsPanelProps) {
   const query = useCompanyOutreachInvitations(filter);
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const { page, pageCount, pagedItems, setPage, goToPage } = useCursorPagination({
+    items,
+    hasNextPage: Boolean(query.hasNextPage),
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: () => query.fetchNextPage(),
+    pageSize: 15,
+  });
   const filtered = filter.status !== null || filter.jobPostId !== null || filter.mine;
 
   const jobOptions = [
@@ -374,14 +383,20 @@ export function CompanyInvitationsPanel({ filter, jobs, onFilterChange, onReset 
           label="Lọc theo trạng thái"
           options={STATUS_OPTIONS}
           value={filter.status ?? "ALL"}
-          onChange={(value) => onFilterChange({ status: value === "ALL" ? null : value })}
+          onChange={(value) => {
+            setPage(1);
+            onFilterChange({ status: value === "ALL" ? null : value });
+          }}
           className="flex-wrap"
         />
         <ChipGroup
           label="Người gửi"
           options={SCOPE_OPTIONS}
           value={filter.mine ? "mine" : "all"}
-          onChange={(value) => onFilterChange({ mine: value === "mine" })}
+          onChange={(value) => {
+            setPage(1);
+            onFilterChange({ mine: value === "mine" });
+          }}
         />
         <div className="w-full sm:w-72">
           <Select
@@ -390,7 +405,10 @@ export function CompanyInvitationsPanel({ filter, jobs, onFilterChange, onReset 
             size="sm"
             options={jobOptions}
             value={filter.jobPostId ?? ""}
-            onChange={(event) => onFilterChange({ jobPostId: event.target.value || null })}
+            onChange={(event) => {
+              setPage(1);
+              onFilterChange({ jobPostId: event.target.value || null });
+            }}
           />
         </div>
       </div>
@@ -419,7 +437,7 @@ export function CompanyInvitationsPanel({ filter, jobs, onFilterChange, onReset 
       ) : (
         <>
           <div className="grid gap-3">
-            {items.map((invitation) => (
+            {pagedItems.map((invitation) => (
               <SentInvitationRow
                 key={invitation.invitationId}
                 invitation={invitation}
@@ -430,16 +448,13 @@ export function CompanyInvitationsPanel({ filter, jobs, onFilterChange, onReset 
           </div>
           {query.isFetchNextPageError ? (
             <BlockError what="thêm lời mời" onRetry={() => void query.fetchNextPage()} retrying={query.isFetchingNextPage} />
-          ) : query.hasNextPage ? (
-            <DashButton
-              variant="secondary"
-              className="self-center"
-              loading={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            >
-              Tải thêm
-            </DashButton>
           ) : null}
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            onChange={(nextPage) => void goToPage(nextPage)}
+            label="Phân trang lời mời đã gửi"
+          />
         </>
       )}
     </Panel>

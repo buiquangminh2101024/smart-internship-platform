@@ -41,6 +41,7 @@ export function ChatLayout({ area }: ChatLayoutProps) {
     isLoadingConversations,
     isLoadingMessages,
     hasFetchedMessages,
+    hasMoreMessages,
     fetchConversations,
     fetchMessages,
     setActiveConversationId,
@@ -83,36 +84,46 @@ export function ChatLayout({ area }: ChatLayoutProps) {
     }
   }
 
+  const activeConversation = conversations.find((c) => c.id === activeConversationId);
+
   useEffect(() => {
     fetchConversations(area).then(() => {
       if (initialConversationId) {
-        setActiveConversationId(initialConversationId);
+        const exists = useMessagingStore
+          .getState()
+          .conversations.some((c) => c.id === initialConversationId);
+        if (exists) {
+          setActiveConversationId(initialConversationId);
+        }
       }
     });
   }, [area, fetchConversations, initialConversationId, setActiveConversationId]);
 
   useEffect(() => {
-    if (activeConversationId && !hasFetchedMessages[activeConversationId]) {
-      fetchMessages(area, activeConversationId);
+    if (activeConversationId && activeConversation && !hasFetchedMessages[activeConversationId]) {
+      fetchMessages(area, activeConversationId).catch(() => {
+        // Tránh unhandled rejection nếu hội thoại vừa bị xoá hoặc không còn quyền truy cập.
+      });
     }
-  }, [activeConversationId, area, fetchMessages, hasFetchedMessages]);
+  }, [activeConversation, activeConversationId, area, fetchMessages, hasFetchedMessages]);
 
   // Tách riêng khỏi effect fetch ở trên: phụ thuộc đúng mảng tin nhắn của
   // conversation đang mở (không phải cả `messages`) để tự markAsRead lại khi
   // có tin nhắn mới tới lúc đang xem, mà không đụng tới các conversation khác.
   const activeMessages = activeConversationId ? messages[activeConversationId] : undefined;
   useEffect(() => {
-    if (!activeConversationId) return;
-    markAsRead(area, activeConversationId).then(() =>
-      queryClient.invalidateQueries({ queryKey: unreadSummaryQueryKey(area) }),
-    );
-  }, [activeConversationId, activeMessages, area, markAsRead, queryClient]);
+    if (!activeConversationId || !activeConversation) return;
+    markAsRead(area, activeConversationId)
+      .then(() => queryClient.invalidateQueries({ queryKey: unreadSummaryQueryKey(area) }))
+      .catch(() => {
+        // Tránh Runtime ApiError unhandled rejection khi chuyển tài khoản/khu vực hoặc hội thoại không hợp lệ.
+      });
+  }, [activeConversation, activeConversationId, activeMessages, area, markAsRead, queryClient]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, activeConversationId]);
 
-  const activeConversation = conversations.find((c) => c.id === activeConversationId);
   const currentMessages = activeConversationId ? messages[activeConversationId] || [] : [];
   const isActiveConversationAvailable = activeConversation ? isConversationAvailable(activeConversation) : true;
 
@@ -303,7 +314,23 @@ export function ChatLayout({ area }: ChatLayoutProps) {
 
             {/* Messages */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-surface-page">
-              {isLoadingMessages[activeConversation.id] ? (
+              {hasMoreMessages[activeConversation.id] && currentMessages.length > 0 ? (
+                <div className="flex justify-center">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={Boolean(isLoadingMessages[activeConversation.id])}
+                    onClick={() => {
+                      const oldest = currentMessages[0];
+                      if (oldest) void fetchMessages(area, activeConversation.id, oldest.id);
+                    }}
+                  >
+                    {isLoadingMessages[activeConversation.id] ? "Đang tải..." : "Tải tin nhắn cũ hơn"}
+                  </Button>
+                </div>
+              ) : null}
+              {isLoadingMessages[activeConversation.id] && currentMessages.length === 0 ? (
                 <div className="text-center text-text-muted py-4">Đang tải tin nhắn...</div>
               ) : (
                 currentMessages.map((msg) => {

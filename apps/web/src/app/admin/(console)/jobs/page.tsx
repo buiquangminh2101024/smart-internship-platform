@@ -24,7 +24,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
+import { Pagination } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
+import { useCursorPagination } from "@/hooks/useCursorPagination";
 import { StatCard } from "@/components/ui/StatCard";
 import { ToastViewport, type ToastData } from "@/components/ui/Toast";
 import { DashButton } from "@/components/dashboard/DashButton";
@@ -147,6 +149,13 @@ function AdminJobQueue() {
 
   const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
   const total = query.data?.pages[0]?.total ?? items.length;
+  const { page, pageCount, pagedItems, setPage, goToPage } = useCursorPagination({
+    items,
+    hasNextPage: Boolean(query.hasNextPage),
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: () => query.fetchNextPage(),
+    pageSize: 15,
+  });
   const pendingByBand = stats?.pendingByBand;
 
   // Chọn gắn với bộ lọc: đổi bộ lọc thì vùng chọn cũ không còn hiệu lực.
@@ -177,6 +186,7 @@ function AdminJobQueue() {
 
   const navigate = useCallback(
     (next: { status: StatusFilter; band: JobQualityBandFilter | null; sort: ModerationQueueSort | null }) => {
+      setPage(1);
       const params = new URLSearchParams();
       params.set("status", next.status);
       if (next.band) params.set("band", next.band);
@@ -184,7 +194,7 @@ function AdminJobQueue() {
       if (next.sort && next.sort !== defaultSort) params.set("sort", next.sort);
       router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     },
-    [pathname, router],
+    [pathname, router, setPage],
   );
 
   function changeStatus(next: StatusFilter) {
@@ -419,7 +429,7 @@ function AdminJobQueue() {
           </Card>
         ) : (
           <>
-            {items.map((job) => (
+            {pagedItems.map((job) => (
               <QueueRow
                 key={job.id}
                 job={job}
@@ -436,21 +446,18 @@ function AdminJobQueue() {
                 }
               />
             ))}
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="text-sm text-text-muted" aria-live="polite">
-                Đang hiện <span className="font-num tabular-nums">{formatNumber(items.length)}</span> /{" "}
-                <span className="font-num tabular-nums">{formatNumber(total)}</span> tin
+                Tổng <span className="font-num tabular-nums">{formatNumber(total)}</span> tin
               </p>
-              {query.hasNextPage ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={query.isFetchingNextPage}
-                  onClick={() => void query.fetchNextPage()}
-                >
-                  Xem thêm
-                </Button>
-              ) : null}
+              <Pagination
+                page={page}
+                pageCount={pageCount}
+                onChange={(nextPage) => {
+                  void goToPage(nextPage).then(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+                }}
+                label="Phân trang danh sách tin tuyển dụng"
+              />
             </div>
           </>
         )}

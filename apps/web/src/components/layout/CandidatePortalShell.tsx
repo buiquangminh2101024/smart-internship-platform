@@ -8,6 +8,7 @@ import { useCandidateAuthStore, useCurrentUser } from "@/stores/auth-store";
 import { Icon } from "@/components/ui/Icon";
 import { Button } from "@/components/ui/Button";
 import { NotificationBell } from "@/components/layout/NotificationBell";
+import { MessagesBadgeLink } from "@/components/layout/MessagesBadgeLink";
 import { SideNav, type SideNavItem } from "./SideNav";
 import { MobileNavDrawer, useMobileNav } from "./MobileNavDrawer";
 
@@ -149,13 +150,7 @@ export function CandidatePortalShell({ children }: { children: ReactNode }) {
 
           <div className="flex shrink-0 items-center gap-2.5">
             <NotificationBell area="candidate" />
-            <Link
-              href="/messages"
-              aria-label="Tin nhắn"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-subtle bg-white text-text-muted transition-colors hover:bg-surface-hover hover:text-text-strong"
-            >
-              <Icon name="message-square" size={18} />
-            </Link>
+            <MessagesBadgeLink area="candidate" />
             <Button as="a" href="/jobs" size="sm" icon="search">
               <span className="hidden sm:inline">Tìm việc thực tập</span>
               <span className="sm:hidden">Tìm việc</span>

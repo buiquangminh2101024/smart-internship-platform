@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { JobPost, JobPostSort } from "@sip/shared-types";
 import { useJobPostSearch } from "@/hooks/useJobPosts";
+import { useCursorPagination } from "@/hooks/useCursorPagination";
 import { useCities, useIndustries, useSkills } from "@/hooks/useCatalog";
 import { useCandidateAuthStore } from "@/stores/auth-store";
 import { CandidateHomeHeader } from "@/components/marketing/CandidateHomeHeader";
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { JobCard } from "@/components/ui/JobCard";
+import { Pagination } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
 import { JOB_TYPE_LABEL, formatDeadline, formatSalary, isRecentlyPublished } from "@/lib/job-post-display";
 import {
@@ -142,6 +144,13 @@ function PublicJobsView() {
     return (list.data?.pages.flatMap((page) => page.items) ?? []).filter((job) => !seen.has(job.id) && !!seen.add(job.id));
   }, [list.data]);
   const total = list.data?.pages[0]?.total ?? null;
+  const { page, pageCount, pagedItems, setPage, goToPage } = useCursorPagination({
+    items,
+    hasNextPage: Boolean(list.hasNextPage),
+    isFetchingNextPage: list.isFetchingNextPage,
+    fetchNextPage: () => list.fetchNextPage(),
+    pageSize: 12,
+  });
 
   const chips = activeFilterChips(filters, catalogs, isCandidate);
   const activeCount = chips.filter((chip) => chip.key !== "q").length;
@@ -159,10 +168,11 @@ function PublicJobsView() {
     (change: JobSearchFilters | ((prev: JobSearchFilters) => JobSearchFilters)) => {
       const next = typeof change === "function" ? change(latest.current) : change;
       latest.current = next;
+      setPage(1);
       const qs = toJobSearchParams(next).toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [router, pathname],
+    [router, pathname, setPage],
   );
 
   return (
@@ -269,26 +279,23 @@ function PublicJobsView() {
       ) : (
         <>
           <div className="grid gap-3 md:grid-cols-2" aria-busy={list.isPlaceholderData}>
-            {items.map((job) => (
+            {pagedItems.map((job) => (
               <JobItem key={job.id} job={job} />
             ))}
           </div>
 
-          {list.hasNextPage ? (
-            <div className="grid justify-items-center gap-2">
-              {list.isFetchNextPageError ? (
-                <p className="text-sm text-red-600">Không tải được thêm tin. Bấm để thử lại.</p>
-              ) : null}
-              <Button
-                type="button"
-                variant="secondary"
-                loading={list.isFetchingNextPage}
-                onClick={() => void list.fetchNextPage()}
-              >
-                {list.isFetchingNextPage ? "Đang tải..." : "Xem thêm"}
-              </Button>
-            </div>
+          {list.isFetchNextPageError ? (
+            <p className="text-center text-sm text-red-600">Không tải được trang tiếp theo. Bấm để thử lại.</p>
           ) : null}
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            onChange={(nextPage) => {
+              void goToPage(nextPage).then(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+            }}
+            label="Phân trang việc làm"
+            className="mt-2"
+          />
 
           {isCandidate ? (
             <p className="text-[13px] text-text-muted">

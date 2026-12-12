@@ -3,11 +3,13 @@
 import type { JobRecommendation, ProfileInsightSuggestion } from "@sip/shared-types";
 import { isActiveUntil } from "@/lib/job-promotions";
 import { useJobRecommendations } from "@/hooks/useJobRecommendations";
+import { useCursorPagination } from "@/hooks/useCursorPagination";
 import { useCandidateAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { JobCard } from "@/components/ui/JobCard";
+import { Pagination } from "@/components/ui/Pagination";
 import { MatchReasons } from "@/components/jobs/MatchReasons";
 import { MatchScoreBadge } from "@/components/jobs/MatchScoreBadge";
 import { ProfileCompletenessCard } from "@/components/candidate/ProfileCompletenessCard";
@@ -162,6 +164,13 @@ export function JobRecommendationsClient() {
 
   const first = data?.pages[0];
   const items = data?.pages.flatMap((page) => page.items) ?? [];
+  const { page, pageCount, pagedItems, goToPage } = useCursorPagination({
+    items,
+    hasNextPage: Boolean(hasNextPage),
+    isFetchingNextPage,
+    fetchNextPage: () => fetchNextPage(),
+    pageSize: 10,
+  });
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
@@ -220,25 +229,22 @@ export function JobRecommendationsClient() {
                 ) : null}
               </p>
 
-              {items.map((item) => (
+              {pagedItems.map((item) => (
                 <RecommendationItem key={item.jobPost.id} item={item} />
               ))}
 
-              {hasNextPage ? (
-                <div className="grid justify-items-center gap-2">
-                  {isFetchNextPageError ? (
-                    <p className="text-sm text-red-600">Không tải được thêm tin. Bấm để thử lại.</p>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    loading={isFetchingNextPage}
-                    onClick={() => void fetchNextPage()}
-                  >
-                    {isFetchingNextPage ? "Đang tải..." : "Xem thêm"}
-                  </Button>
-                </div>
+              {isFetchNextPageError ? (
+                <p className="text-center text-sm text-red-600">Không tải được trang tiếp theo. Bấm để thử lại.</p>
               ) : null}
+              <Pagination
+                page={page}
+                pageCount={pageCount}
+                onChange={(nextPage) => {
+                  void goToPage(nextPage).then(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+                }}
+                label="Phân trang việc làm phù hợp"
+                className="mt-2"
+              />
 
               {first.source === "LIVE" ? (
                 <p className="flex items-start gap-1.5 text-[13px] text-text-muted">

@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { Pagination } from "@/components/ui/Pagination";
+import { useCursorPagination } from "@/hooks/useCursorPagination";
 
 type Domain = "university" | "major";
 type Action = "approve" | "reject" | "merge" | "rename-approve";
@@ -55,6 +57,13 @@ export default function AdminEducationCatalogPage() {
     getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.nextCursor : undefined),
   });
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const { page, pageCount, pagedItems, setPage, goToPage } = useCursorPagination({
+    items,
+    hasNextPage: Boolean(query.hasNextPage),
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: () => query.fetchNextPage(),
+    pageSize: 15,
+  });
 
   const mutation = useMutation({
     mutationFn: ({
@@ -90,6 +99,7 @@ export default function AdminEducationCatalogPage() {
     setDomain(next);
     setPanel(null);
     setError(null);
+    setPage(1);
   }
 
   return (
@@ -141,7 +151,7 @@ export default function AdminEducationCatalogPage() {
         <p className="text-sm text-text-muted">Không có {config.noun} nào.</p>
       ) : (
         <div className="grid gap-3">
-          {items.map((entry) => (
+          {pagedItems.map((entry) => (
             <Card key={entry.id} padding="md" className="grid gap-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -223,18 +233,15 @@ export default function AdminEducationCatalogPage() {
               ) : null}
             </Card>
           ))}
-          {query.hasNextPage ? (
-            <div className="flex justify-center">
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              >
-                Tải thêm
-              </Button>
-            </div>
-          ) : null}
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            onChange={(nextPage) => {
+              void goToPage(nextPage).then(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+            }}
+            label="Phân trang danh mục học vấn"
+            className="mt-2"
+          />
         </div>
       )}
     </div>
