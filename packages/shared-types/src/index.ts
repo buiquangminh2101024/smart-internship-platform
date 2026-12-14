@@ -1719,6 +1719,11 @@ export interface EmployerJobPostListQuery {
   attention?: "1";
   q?: string;
   cursor?: string;
+  /**
+   * Phân trang bằng số, từ 1 (20 tin/trang). Có `page` thì không gửi `cursor`; response
+   * có thêm `total` (tổng số tin cùng bộ lọc) để hiện số trang.
+   */
+  page?: number;
 }
 
 /** Số tin cần chú ý — cùng điều kiện với `EmployerJobPostListQuery.attention`. */

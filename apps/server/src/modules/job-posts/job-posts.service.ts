@@ -301,16 +301,23 @@ export class JobPostsService {
 
   async listOwn(userId: string, query: EmployerJobPostListQuery): Promise<PaginatedResponse<JobPostDto>> {
     const { companyId, employerId } = await this.requireEmployer(userId);
-    const { cursor, attention, ...filter } = query;
-    const page = await this.jobPostRepository.findOwnedByCompany(
-      companyId,
-      { ...filter, attention: attention === "1" },
-      cursor,
-    );
+    const { cursor, attention, page: pageNumber, ...filter } = query;
+    const ownedFilter = { ...filter, attention: attention === "1" };
+    // Có `page`: phân trang bằng số, trả thêm `total` (trang /employer/jobs). Không có:
+    // giữ cursor như cũ (ô lọc theo tin tải lần lượt mọi trang bằng cursor).
+    const page = pageNumber
+      ? await this.jobPostRepository
+          .findOwnedByCompanyPage(companyId, ownedFilter, pageNumber)
+          .then(({ items, total }) => ({ items, total, hasMore: pageNumber * JOB_POST_PAGE_SIZE < total }))
+      : await this.jobPostRepository.findOwnedByCompany(companyId, ownedFilter, cursor);
     // Danh sách gồm tin của cả công ty; `isOwner` cho frontend biết tin nào người xem tìm / mời được.
     const ownerOf = new Map(page.items.map((item) => [item.id, item.employerId === employerId]));
     const paged = this.toPage(page);
-    const result = { ...paged, items: paged.items.map((item) => ({ ...item, isOwner: ownerOf.get(item.id) === true })) };
+    const result = {
+      ...paged,
+      ...("total" in page ? { total: page.total } : {}),
+      items: paged.items.map((item) => ({ ...item, isOwner: ownerOf.get(item.id) === true })),
+    };
     // Số Phù hợp (0.3 bước 6): một câu gộp cho các tin PUBLISHED trong trang. Tin đã quá
     // hạn nhưng chưa đóng không có trong Map nên cũng không có trường này.
     const publishedIds = page.items.filter((item) => item.status === "PUBLISHED").map((item) => item.id);

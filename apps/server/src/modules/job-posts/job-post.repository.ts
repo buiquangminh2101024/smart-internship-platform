@@ -349,20 +349,51 @@ export class JobPostRepository {
     filter: { status?: JobPostStatus; attention?: boolean; q?: string },
     cursor: string | undefined,
   ): Promise<Page<JobPostWithRelations>> {
-    const attention = filter.attention ? await this.attentionWhere(companyId, new Date()) : null;
     const rows = await this.prisma.jobPost.findMany({
-      where: {
-        companyId,
-        ...(filter.status ? { status: filter.status } : {}),
-        ...(attention ?? {}),
-        ...(filter.q ? { title: { contains: filter.q, mode: "insensitive" as const } } : {}),
-      },
+      where: await this.ownedWhere(companyId, filter),
       include: jobPostInclude,
       orderBy: { createdAt: "desc" },
       take: PAGE_SIZE + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
     return paginate(rows);
+  }
+
+  /**
+   * Cùng điều kiện với `findOwnedByCompany` nhưng phân trang bằng số (offset) và đếm
+   * tổng, cho trang /employer/jobs hiện "1 2 3 …". Hoà `createdAt` thì theo id để
+   * thứ tự toàn phần, chuyển trang không lặp / sót tin. `page` vượt trang cuối trả rỗng.
+   */
+  async findOwnedByCompanyPage(
+    companyId: string,
+    filter: { status?: JobPostStatus; attention?: boolean; q?: string },
+    page: number,
+  ): Promise<{ items: JobPostWithRelations[]; total: number }> {
+    const where = await this.ownedWhere(companyId, filter);
+    const [items, total] = await Promise.all([
+      this.prisma.jobPost.findMany({
+        where,
+        include: jobPostInclude,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+      }),
+      this.prisma.jobPost.count({ where }),
+    ]);
+    return { items, total };
+  }
+
+  private async ownedWhere(
+    companyId: string,
+    filter: { status?: JobPostStatus; attention?: boolean; q?: string },
+  ): Promise<Prisma.JobPostWhereInput> {
+    const attention = filter.attention ? await this.attentionWhere(companyId, new Date()) : null;
+    return {
+      companyId,
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(attention ?? {}),
+      ...(filter.q ? { title: { contains: filter.q, mode: "insensitive" as const } } : {}),
+    };
   }
 
   // ─── Tin cần chú ý — định nghĩa DUY NHẤT, dùng cho cả danh sách và số đếm ───
