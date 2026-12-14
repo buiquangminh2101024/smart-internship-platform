@@ -15,6 +15,7 @@ import { Badge, type BadgeProps } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Pagination } from "@/components/ui/Pagination";
 import { Icon } from "@/components/ui/Icon";
 import { ToastViewport, type ToastData } from "@/components/ui/Toast";
 import { AcceptInvitationDialog, type AcceptInvitationInput } from "./AcceptInvitationDialog";
@@ -48,6 +49,8 @@ const STATUS_LABEL: Record<OutreachInvitationStatus, { label: string; tone: NonN
   DECLINED: { label: "Đã từ chối", tone: "danger" },
   EXPIRED: { label: "Hết hạn", tone: "neutral" },
 };
+
+const PAGE_SIZE = 10;
 
 function expiryText(expiresAt: string): string {
   const left = daysLeft(expiresAt);
@@ -181,6 +184,16 @@ export function OutreachInvitationInbox() {
     null,
   );
   const busy = respond.isPending || applyFromInvitation.isPending;
+  // API trả toàn bộ lời mời trong một lần, nên chia trang ngay trên trình duyệt như /applications.
+  const [page, setPage] = useState(1);
+  const pageCount = Math.max(1, Math.ceil((data?.length ?? 0) / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const pagedItems = (data ?? []).slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  function changePage(nextPage: number) {
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
 
   function showError(cause: unknown) {
     push("danger", cause instanceof ApiError ? cause.message : "Không gửi được phản hồi, vui lòng thử lại.");
@@ -283,7 +296,7 @@ export function OutreachInvitationInbox() {
         </Card>
       ) : (
         <div className="grid gap-4">
-          {data.map((invitation) => (
+          {pagedItems.map((invitation) => (
             <InvitationItem
               key={invitation.invitationId}
               invitation={invitation}
@@ -293,6 +306,7 @@ export function OutreachInvitationInbox() {
               onApply={(target) => setApplying({ invitation: target, mode: "apply" })}
             />
           ))}
+          <Pagination page={safePage} pageCount={pageCount} onChange={changePage} label="Phân trang lời mời ứng tuyển" />
         </div>
       )}
 

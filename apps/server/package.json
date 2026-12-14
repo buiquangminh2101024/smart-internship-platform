@@ -30,6 +30,7 @@
     "job-alerts": "dotenv -e ../../.env -- tsx scripts/job-alerts.ts",
     "simulate-inflow": "dotenv -e ../../.env -- tsx scripts/simulate-inflow.ts",
     "prepare-demo": "dotenv -e ../../.env -- tsx scripts/prepare-demo.ts",
+    "demo-flow": "dotenv -e ../../.env -- tsx scripts/demo-flow.ts",
     "support-chat:index": "dotenv -e ../../.env -- tsx scripts/support-chat-index.ts",
     "support-chat:eval": "dotenv -e ../../.env -- tsx scripts/support-chat-eval.ts",
     "audit:archive": "dotenv -e ../../.env -- tsx scripts/audit-archive.ts",

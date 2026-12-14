@@ -1,0 +1,117 @@
+{
+  "takenAt": "2026-12-13T10:34:09.067Z",
+  "candidates": {
+    "uv-frontend-3@large-demo.local": {
+      "candidateId": "clargedemocandscuvfrontend3",
+      "userId": "clargedemousercscuvfrontend3",
+      "fullName": "Huỳnh Mỹ Duyên",
+      "headline": "Sinh viên CNTT | Frontend Vue.js",
+      "bio": "Mình làm frontend chủ yếu với Vue.js qua kỳ thực tập ở một công ty làm phần mềm cho trường học. Quen dựng form nhiều bước, bảng dữ liệu có lọc và phân trang. Đang tự học thêm các thư viện giao diện phổ biến khác để mở rộng lựa chọn công việc.",
+      "phone": "0900000011",
+      "dateOfBirth": "2004-06-21T00:00:00.000Z",
+      "gender": "FEMALE",
+      "cityId": "cmtq3pgls000nygos7bwesxu2",
+      "defaultCvId": "clargedemocvscuvfrontend3",
+      "skills": [
+        {
+          "skillId": "cmub8bx510007yg7sqleoru6w",
+          "name": "CSS",
+          "yearsOfExperience": 1.5
+        },
+        {
+          "skillId": "cmub8bxhx000fyg7she464gbn",
+          "name": "Git",
+          "yearsOfExperience": 1
+        },
+        {
+          "skillId": "cmub8bx040005yg7stlrz6xga",
+          "name": "HTML",
+          "yearsOfExperience": 1.5
+        },
+        {
+          "skillId": "cmtq3pic6000vygoslbpferhh",
+          "name": "JavaScript",
+          "yearsOfExperience": 1.5
+        },
+        {
+          "skillId": "clargedemoskilliar6t3",
+          "name": "REST API",
+          "yearsOfExperience": 0.5
+        },
+        {
+          "skillId": "cmtq3pinn000wygos3c33as87",
+          "name": "TypeScript",
+          "yearsOfExperience": 0.5
+        },
+        {
+          "skillId": "cmub8bx8a0009yg7sk63z6v8j",
+          "name": "Vue.js",
+          "yearsOfExperience": 1
+        }
+      ]
+    },
+    "uv-frontend-7@large-demo.local": {
+      "candidateId": "clargedemocandscuvfrontend7",
+      "userId": "clargedemousercscuvfrontend7",
+      "fullName": "Tạ Quang Vinh",
+      "headline": "Sinh viên CNTT",
+      "bio": null,
+      "phone": "0900000015",
+      "dateOfBirth": "2003-06-12T00:00:00.000Z",
+      "gender": "MALE",
+      "cityId": "cmtq3pg33000lygos2yjckqrk",
+      "defaultCvId": "clargedemocvscuvfrontend7",
+      "skills": [
+        {
+          "skillId": "cmub8bx510007yg7sqleoru6w",
+          "name": "CSS",
+          "yearsOfExperience": 1
+        },
+        {
+          "skillId": "cmub8bx040005yg7stlrz6xga",
+          "name": "HTML",
+          "yearsOfExperience": 1
+        }
+      ]
+    },
+    "uv-frontend-8@large-demo.local": {
+      "candidateId": "clargedemocandscuvfrontend8",
+      "userId": "clargedemousercscuvfrontend8",
+      "fullName": "Cao Thanh Tú",
+      "headline": "Nhân viên kinh doanh điện máy, muốn làm Frontend",
+      "bio": "Ra trường mình đi bán hàng điện máy để có thu nhập ổn định, nay muốn quay lại với lập trình. Vẫn nhớ kiến thức nền về web từ hồi đi học và đang ôn lại để tìm việc.",
+      "phone": "0900000016",
+      "dateOfBirth": "2001-10-04T00:00:00.000Z",
+      "gender": "MALE",
+      "cityId": "cmtq3pgel000mygosxdl77ats",
+      "defaultCvId": "clargedemocvscuvfrontend8",
+      "skills": [
+        {
+          "skillId": "cmub8bx510007yg7sqleoru6w",
+          "name": "CSS",
+          "yearsOfExperience": 1
+        },
+        {
+          "skillId": "cmub8bx040005yg7stlrz6xga",
+          "name": "HTML",
+          "yearsOfExperience": 1
+        },
+        {
+          "skillId": "cmtq3pic6000vygoslbpferhh",
+          "name": "JavaScript",
+          "yearsOfExperience": 1
+        },
+        {
+          "skillId": "cmtq3pius000xygoswwdts4jz",
+          "name": "React",
+          "yearsOfExperience": 0
+        },
+        {
+          "skillId": "clargedemoskillfllohp",
+          "name": "Tư vấn bán hàng",
+          "yearsOfExperience": 2
+        }
+      ]
+    }
+  }
+}

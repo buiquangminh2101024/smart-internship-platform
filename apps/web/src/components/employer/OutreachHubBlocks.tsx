@@ -259,9 +259,19 @@ export function AutoShareSettingsPanel({ dailyQuota }: { dailyQuota: number }) {
 
 const JOBS_TITLE_ID = "outreach-jobs-title";
 
+const JOBS_PAGE_SIZE = 5;
+
 export function OutreachJobsPanel({ jobs }: { jobs: OutreachJobSummary[] }) {
-  // Q3 — chỉ tin đang hiển thị mới tìm / mời được.
-  const published = jobs.filter((job) => job.status === "PUBLISHED");
+  // Q3 — chỉ tin đang hiển thị mới tìm / mời được. Tin bạn đăng (tìm được) lên trước,
+  // giữ nguyên thứ tự API trong mỗi nhóm.
+  const published = jobs
+    .filter((job) => job.status === "PUBLISHED")
+    .sort((a, b) => Number(b.isOwner) - Number(a.isOwner));
+  // `summary.jobs` đã có đủ tin của công ty (giới hạn theo hạn mức gói), nên chia trang tại trình duyệt.
+  const [page, setPage] = useState(1);
+  const pageCount = Math.max(1, Math.ceil(published.length / JOBS_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const pagedJobs = published.slice((safePage - 1) * JOBS_PAGE_SIZE, safePage * JOBS_PAGE_SIZE);
 
   return (
     <Panel labelledBy={JOBS_TITLE_ID}>
@@ -279,11 +289,14 @@ export function OutreachJobsPanel({ jobs }: { jobs: OutreachJobSummary[] }) {
           </DashButton>
         </div>
       ) : (
-        <ul className="divide-y divide-border-subtle">
-          {published.map((job) => (
-            <OutreachJobRow key={job.jobPostId} job={job} />
-          ))}
-        </ul>
+        <>
+          <ul className="divide-y divide-border-subtle">
+            {pagedJobs.map((job) => (
+              <OutreachJobRow key={job.jobPostId} job={job} />
+            ))}
+          </ul>
+          <Pagination page={safePage} pageCount={pageCount} onChange={setPage} label="Phân trang tin tuyển dụng" />
+        </>
       )}
     </Panel>
   );
@@ -426,7 +439,7 @@ export function CompanyInvitationsPanel({ filter, jobs, onFilterChange, onReset 
           <p className="text-text-body">
             {filtered
               ? "Không có lời mời nào khớp bộ lọc."
-              : "Bạn chưa gửi lời mời nào. Chọn một tin ở khối trên để tìm ứng viên phù hợp."}
+              : "Bạn chưa gửi lời mời nào. Chọn một tin ở tab Tìm ứng viên theo tin để tìm ứng viên phù hợp."}
           </p>
           {filtered ? (
             <DashButton variant="secondary" size="sm" icon="x" onClick={onReset}>
