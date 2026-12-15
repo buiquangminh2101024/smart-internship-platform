@@ -17,6 +17,10 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { StatCard } from "@/components/ui/StatCard";
 import { MatchedCount } from "@/components/employer/MatchedCount";
+import { Pagination } from "@/components/ui/Pagination";
+
+/** Số tin mỗi trang, khớp `JOB_POST_PAGE_SIZE` của server. */
+const PAGE_SIZE = 20;
 
 /** Giá trị ô lọc: một trạng thái, tất cả, hoặc "tin cần chú ý" (`?attention=1`, không đi cùng `status`). */
 type JobFilter = JobPostStatus | "ALL" | "ATTENTION";
@@ -171,24 +175,33 @@ function EmployerJobsContent() {
   const [acting, setActing] = useState(false);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
-  // API phân trang theo cursor — giữ ngăn xếp cursor của các trang đã qua để
-  // quay lui được mà không phải tải lại từ đầu.
-  // Ngăn xếp gắn với bộ lọc lúc tạo: bộ lọc trên URL đổi (kể cả bằng nút Back)
-  // thì coi như về trang 1.
-  const [paging, setPaging] = useState<{ filter: JobFilter; stack: string[] }>({ filter, stack: [] });
-  const cursorStack = paging.filter === filter ? paging.stack : [];
-  const setCursorStack = (update: (stack: string[]) => string[]) => setPaging({ filter, stack: update(cursorStack) });
-  const cursor = cursorStack[cursorStack.length - 1];
+  // Phân trang bằng số (`?page=` của API, trả `total`). Số trang gắn với bộ lọc lúc
+  // chọn: bộ lọc trên URL đổi (kể cả bằng nút Back) thì coi như về trang 1.
+  const [paging, setPaging] = useState<{ filter: JobFilter; page: number }>({ filter, page: 1 });
+  const page = paging.filter === filter ? paging.page : 1;
+  const setPage = (next: number) => setPaging({ filter, page: next });
 
-  const { data, isLoading } = useEmployerJobPosts({
+  const { data, isLoading, isPlaceholderData } = useEmployerJobPosts({
     ...(filter === "ATTENTION" ? { attention: "1" as const } : filter === "ALL" ? {} : { status: filter }),
     ...(appliedSearch ? { q: appliedSearch } : {}),
-    ...(cursor ? { cursor } : {}),
+    page,
   });
   const { data: stats } = useEmployerJobPostStats();
+  const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
+
+  // Xoá tin cuối của trang cuối: trang hiện tại vượt số trang mới thì lùi về trang cuối
+  // (chỉnh state ngay lúc render theo dữ liệu thật, không theo dữ liệu giữ chỗ).
+  if (data?.total !== undefined && !isPlaceholderData && page > pageCount) {
+    setPaging({ filter, page: pageCount });
+  }
 
   function resetPaging() {
-    setCursorStack(() => []);
+    setPage(1);
+  }
+
+  function goToPage(next: number) {
+    setPage(next);
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 
   function askConfirm(id: string, action: ConfirmAction) {
@@ -357,31 +370,13 @@ function EmployerJobsContent() {
               </Card>
             );
           })}
-          {cursorStack.length > 0 || data.hasMore ? (
-            <div className="flex items-center justify-between gap-3 pt-2">
-              <span className="text-sm text-text-muted">Trang {cursorStack.length + 1}</span>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={cursorStack.length === 0}
-                  onClick={() => setCursorStack((stack) => stack.slice(0, -1))}
-                >
-                  Trang trước
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={!data.hasMore || !data.nextCursor}
-                  onClick={() => data.nextCursor && setCursorStack((stack) => [...stack, data.nextCursor!])}
-                >
-                  Trang sau
-                </Button>
-              </div>
-            </div>
-          ) : null}
+          <Pagination
+            page={Math.min(page, pageCount)}
+            pageCount={pageCount}
+            onChange={goToPage}
+            label="Phân trang tin tuyển dụng"
+            className="mt-2"
+          />
         </div>
       )}
     </div>

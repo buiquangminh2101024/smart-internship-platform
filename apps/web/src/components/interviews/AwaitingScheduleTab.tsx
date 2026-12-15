@@ -5,6 +5,7 @@ import type { AwaitingScheduleApplication, AwaitingScheduleJobCount, EmployerInt
 import { useAwaitingSchedulePage } from "@/hooks/useInterviews";
 import { formatNumber } from "@/lib/dashboard-format";
 import { Pagination } from "@/components/ui/Pagination";
+import { Select } from "@/components/ui/Select";
 import type { ToastData } from "@/components/ui/Toast";
 import { BlockError, BlockSkeleton } from "@/components/dashboard/BlockState";
 import { SegmentedControl } from "@/components/dashboard/admin/AdminPanel";
@@ -143,7 +144,7 @@ export function AwaitingScheduleTab({
   const { query, grouping, jobCounts, selected, scheduled, toggle, scheduling } = state;
   const data = query.data;
   const summaryRef = useRef<HTMLParagraphElement>(null);
-  const filterRefs = useRef(new Map<string, HTMLButtonElement>());
+  const jobSelectRef = useRef<HTMLSelectElement>(null);
   const [pageAnnounced, setPageAnnounced] = useState(false);
 
   // Trang xin vượt trang cuối: API trả trang cuối, URL sửa theo.
@@ -212,6 +213,10 @@ export function AwaitingScheduleTab({
     });
   }
   const allCount = jobCounts.reduce((sum, job) => sum + job.count, 0);
+  const jobOptions = [
+    { value: "", label: `Tất cả tin (${formatNumber(allCount)})` },
+    ...jobOptionLabels(filterJobs).map(({ job, label }) => ({ value: job.jobPostId, label })),
+  ];
 
   function setJob(jobPostId: string | null) {
     update({ job: jobPostId, page: null }, "replace");
@@ -230,7 +235,7 @@ export function AwaitingScheduleTab({
 
   function onlyThisJob(jobPostId: string) {
     setJob(jobPostId);
-    filterRefs.current.get(jobPostId)?.focus();
+    jobSelectRef.current?.focus();
   }
 
   const renderRow = (item: AwaitingScheduleApplication, showJob: boolean) => (
@@ -245,53 +250,27 @@ export function AwaitingScheduleTab({
     />
   );
 
-  const filterButtonClass = (pressed: boolean) =>
-    `inline-flex h-9 max-w-full cursor-pointer items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none ${
-      pressed
-        ? "border-brand-300 bg-brand-50 text-brand-700"
-        : "border-border-default bg-surface-card text-text-body hover:bg-surface-hover"
-    }`;
+  const showJobFilter = allCount > 0 || params.jobPostId !== null;
 
   return (
     <div className="flex flex-col gap-4">
-      {allCount > 0 || params.jobPostId ? (
-        <div role="group" aria-label="Lọc theo tin tuyển dụng" className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            aria-pressed={params.jobPostId === null}
-            onClick={() => setJob(null)}
-            className={filterButtonClass(params.jobPostId === null)}
-          >
-            Tất cả
-            <span className="font-num tabular-nums">{formatNumber(allCount)}</span>
-          </button>
-          {filterJobs.map((job) => {
-            const pressed = job.jobPostId === params.jobPostId;
-            return (
-              <button
-                key={job.jobPostId}
-                ref={(element) => {
-                  if (element) filterRefs.current.set(job.jobPostId, element);
-                  else filterRefs.current.delete(job.jobPostId);
-                }}
-                type="button"
-                aria-pressed={pressed}
-                onClick={() => setJob(job.jobPostId)}
-                className={filterButtonClass(pressed)}
-              >
-                <span className="max-w-[260px] truncate" title={job.jobPostTitle}>
-                  {job.jobPostTitle}
-                </span>
-                <span className="font-num tabular-nums">{formatNumber(job.count)}</span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {data.total > 0 ? (
+      {showJobFilter || data.total > 0 ? (
         <div className="flex flex-wrap gap-x-6 gap-y-3">
-          {params.jobPostId === null ? (
+          {showJobFilter ? (
+            <ToolbarControl label="Lọc theo tin">
+              <Select
+                ref={jobSelectRef}
+                id="awaiting-job-filter"
+                aria-label="Lọc theo tin tuyển dụng"
+                size="sm"
+                options={jobOptions}
+                value={params.jobPostId ?? ""}
+                onChange={(event) => setJob(event.target.value || null)}
+                className="max-w-full min-[721px]:w-80"
+              />
+            </ToolbarControl>
+          ) : null}
+          {data.total > 0 && params.jobPostId === null ? (
             <ToolbarControl label="Hiển thị">
               <SegmentedControl
                 label="Hiển thị"
@@ -303,16 +282,18 @@ export function AwaitingScheduleTab({
               />
             </ToolbarControl>
           ) : null}
-          <ToolbarControl label="Sắp xếp">
-            <SegmentedControl
-              label="Sắp xếp"
-              size="md"
-              fullWidth
-              options={SORT_OPTIONS}
-              value={params.sort}
-              onChange={(value) => update({ sort: value === "newest" ? "new" : null, page: null }, "replace")}
-            />
-          </ToolbarControl>
+          {data.total > 0 ? (
+            <ToolbarControl label="Sắp xếp">
+              <SegmentedControl
+                label="Sắp xếp"
+                size="md"
+                fullWidth
+                options={SORT_OPTIONS}
+                value={params.sort}
+                onChange={(value) => update({ sort: value === "newest" ? "new" : null, page: null }, "replace")}
+              />
+            </ToolbarControl>
+          ) : null}
         </div>
       ) : null}
 
@@ -414,6 +395,22 @@ function selectedTitleOf(selected: ReadonlyMap<string, AwaitingScheduleApplicati
 }
 
 /** Nhãn chữ nhỏ bên trái nút gạt; điện thoại: nhãn ở trên, nút giãn hết ngang. */
+/**
+ * Nhãn cho ô chọn tin: "Tiêu đề (số hồ sơ)". Tin trùng tiêu đề thêm "· tin N" theo
+ * thứ tự API trả về để phân biệt (jobCounts chưa có ngày đăng tin).
+ */
+function jobOptionLabels(jobs: AwaitingScheduleJobCount[]) {
+  const totals = new Map<string, number>();
+  for (const job of jobs) totals.set(job.jobPostTitle, (totals.get(job.jobPostTitle) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return jobs.map((job) => {
+    const index = (seen.get(job.jobPostTitle) ?? 0) + 1;
+    seen.set(job.jobPostTitle, index);
+    const suffix = (totals.get(job.jobPostTitle) ?? 0) > 1 ? ` · tin ${index}` : "";
+    return { job, label: `${job.jobPostTitle}${suffix} (${formatNumber(job.count)})` };
+  });
+}
+
 function ToolbarControl({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2 max-[720px]:w-full max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:gap-1">

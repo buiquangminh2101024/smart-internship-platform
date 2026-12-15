@@ -76,7 +76,7 @@ function compare(left: Row, right: Row, sort: ModerationQueueSort): number {
   return 0;
 }
 
-const SORTS: ModerationQueueSort[] = ["submitted_asc", "score_desc", "score_asc", "created_desc"];
+const SORTS: ModerationQueueSort[] = ["submitted_asc", "submitted_desc", "score_desc", "score_asc", "created_desc"];
 
 test("phân trang theo khoá: đi hết từng trang (cỡ 1–3) ra đúng thứ tự đầy đủ, không trùng không sót", () => {
   for (const sort of SORTS) {
@@ -103,6 +103,7 @@ test("thứ tự: null xếp cuối, hoà thì id tăng dần", () => {
   assert.deepEqual(order("score_desc"), ["b", "a", "d", "g", "f", "c", "e"]);
   assert.deepEqual(order("score_asc"), ["f", "a", "d", "g", "b", "c", "e"]);
   assert.deepEqual(order("submitted_asc"), ["b", "g", "e", "a", "d", "c", "f"]);
+  assert.deepEqual(order("submitted_desc"), ["a", "d", "e", "b", "g", "c", "f"]);
   assert.deepEqual(order("created_desc"), ["e", "g", "f", "c", "d", "b", "a"]);
 });
 

@@ -47,6 +47,9 @@ export const createJobPostSchema = z.object(jobPostFields);
 
 export const updateJobPostSchema = z.object(jobPostFields).partial();
 
+/** Trần số trang của danh sách tin Employer (20 tin/trang ⇒ 20.000 tin), chặn `skip` quá lớn. */
+export const EMPLOYER_JOB_LIST_MAX_PAGE = 1000;
+
 export const employerJobPostListQuerySchema = z
   .object({
     status: z.enum(JOB_POST_STATUSES).optional(),
@@ -54,10 +57,16 @@ export const employerJobPostListQuerySchema = z
     attention: z.literal("1").optional(),
     q: optionalText,
     cursor: z.string().optional(),
+    // Phân trang bằng số (trang /employer/jobs): có `page` thì bỏ qua cursor, trả thêm `total`.
+    page: z.coerce.number().int().min(1).max(EMPLOYER_JOB_LIST_MAX_PAGE).optional(),
   })
   .refine((query) => !(query.attention && query.status), {
     message: "`attention` cannot be combined with `status`",
     path: ["attention"],
+  })
+  .refine((query) => !(query.page && query.cursor), {
+    message: "`page` cannot be combined with `cursor`",
+    path: ["page"],
   });
 
 /** AD-29 Q2 — trần số tin của một lần chọn / thao tác hàng loạt. */
@@ -65,7 +74,7 @@ export const MODERATION_BATCH_LIMIT = 50;
 
 // AD-29 bước 6 — lọc theo vùng chất lượng (UNSCORED = chưa có điểm) và chọn thứ tự.
 const QUALITY_BAND_FILTERS = ["SUGGEST_APPROVE", "NEEDS_REVIEW", "SUGGEST_REJECT", "UNSCORED"] as const;
-const MODERATION_SORTS = ["submitted_asc", "score_desc", "score_asc", "created_desc"] as const;
+const MODERATION_SORTS = ["submitted_asc", "submitted_desc", "score_desc", "score_asc", "created_desc"] as const;
 
 const moderationFilterFields = {
   status: z.enum(JOB_POST_STATUSES).optional(),

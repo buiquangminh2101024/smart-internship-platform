@@ -311,7 +311,12 @@ test("tin bị xoá giữa lúc nạp và lúc ghi ⇒ bỏ qua, chạy tiếp t
 });
 
 test("API chấm lại: tin không tồn tại ⇒ 404; có ⇒ DTO lý do MANUAL, lý do từ chối tự sinh", async () => {
-  const bad = input({ benefits: "Ứng viên trúng tuyển đóng phí hồ sơ 200.000đ trước khi nhận việc." });
+  // `rescore` (API) chấm theo giờ thật, không nhận `now`: hạn nộp phải tính từ lúc chạy test,
+  // nếu lấy theo NOW cố định thì qua vài tuần tin bị trừ thêm điểm "hạn nộp quá gần".
+  const bad = input({
+    benefits: "Ứng viên trúng tuyển đóng phí hồ sơ 200.000đ trước khi nhận việc.",
+    expiresAt: new Date(Date.now() + 30 * DAY),
+  });
   const { service } = buildService([loaded("job-1", bad, "PENDING")]);
   await assert.rejects(service.rescore("missing"), (error: { statusCode?: number; status?: number }) => {
     assert.equal(error.statusCode ?? error.status, 404);

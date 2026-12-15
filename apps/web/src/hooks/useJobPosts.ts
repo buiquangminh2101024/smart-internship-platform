@@ -52,6 +52,8 @@ export function useEmployerJobPosts(query: OptionalQuery<EmployerJobPostListQuer
     queryKey: ["employerJobPosts", query],
     queryFn: () =>
       apiFetch<PaginatedResponse<JobPost>>("employer", `/employer/job-posts${toQueryString({ ...query })}`),
+    // Chuyển trang giữ danh sách cũ tới khi trang mới về, không nháy "Đang tải...".
+    placeholderData: keepPreviousData,
   });
 }
 

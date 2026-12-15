@@ -69,11 +69,12 @@ export class CvExtractionRateLimitService {
   }
 }
 
-function userWeekKey(userId: string): string {
+/** Export cho `scripts/demo-flow.ts` (xoá bộ đếm của một tài khoản demo); không dùng ở nơi khác. */
+export function userWeekKey(userId: string): string {
   return `cv-extract-quota:user:${userId}:week:${isoWeek(new Date())}`;
 }
 
-function userMonthKey(userId: string): string {
+export function userMonthKey(userId: string): string {
   const now = new Date();
   return `cv-extract-quota:user:${userId}:month:${now.getUTCFullYear()}-${now.getUTCMonth() + 1}`;
 }

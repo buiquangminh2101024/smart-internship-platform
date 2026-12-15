@@ -42,6 +42,8 @@ export function LoginForm({ role }: LoginFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  // Ô trống được báo ngay tại ô, không gửi yêu cầu lên server.
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string | undefined; password?: string | undefined }>({});
   // 429 LOGIN_LOCKED (AD-31 D4): câu báo kèm link Quên mật khẩu nổi rõ.
   const [locked, setLocked] = useState(false);
   // Có giá trị khi server trả ACCOUNT_SUSPENDED: hiện thông báo khoá kèm link hỗ trợ thay cho formError.
@@ -79,6 +81,13 @@ export function LoginForm({ role }: LoginFormProps) {
     setFormError(null);
     setLocked(false);
     setSuspendedHref(null);
+
+    const emptyErrors: { email?: string | undefined; password?: string | undefined } = {};
+    if (!email.trim()) emptyErrors.email = "Vui lòng nhập email";
+    if (!password) emptyErrors.password = "Vui lòng nhập mật khẩu";
+    setFieldErrors(emptyErrors);
+    if (emptyErrors.email || emptyErrors.password) return;
+
     setSubmitting(true);
 
     try {
@@ -124,16 +133,24 @@ export function LoginForm({ role }: LoginFormProps) {
         label="Email"
         type="email"
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
+        }}
         autoComplete="email"
+        error={fieldErrors.email}
         required
       />
       <Input
         label="Mật khẩu"
         type="password"
         value={password}
-        onChange={(e) => setPassword(e.target.value)}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
+        }}
         autoComplete="current-password"
+        error={fieldErrors.password}
         required
       />
       <Link

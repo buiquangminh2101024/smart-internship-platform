@@ -1719,6 +1719,11 @@ export interface EmployerJobPostListQuery {
   attention?: "1";
   q?: string;
   cursor?: string;
+  /**
+   * Phân trang bằng số, từ 1 (20 tin/trang). Có `page` thì không gửi `cursor`; response
+   * có thêm `total` (tổng số tin cùng bộ lọc) để hiện số trang.
+   */
+  page?: number;
 }
 
 /** Số tin cần chú ý — cùng điều kiện với `EmployerJobPostListQuery.attention`. */
@@ -1761,7 +1766,7 @@ export type JobQualityBandFilter = JobQualityBand | "UNSCORED";
  * AD-29 — thứ tự hàng đợi Admin. Mặc định `submitted_asc` khi lọc PENDING (gửi trước
  * xử lý trước), `created_desc` cho trạng thái khác. Tin chưa có giá trị luôn xếp cuối.
  */
-export type ModerationQueueSort = "submitted_asc" | "score_desc" | "score_asc" | "created_desc";
+export type ModerationQueueSort = "submitted_asc" | "submitted_desc" | "score_desc" | "score_asc" | "created_desc";
 
 /** Query của GET /admin/job-posts (có `cursor`) và GET /admin/job-posts/ids (không có). */
 export interface ModerationQueueQuery {
