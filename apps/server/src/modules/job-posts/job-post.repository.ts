@@ -96,7 +96,7 @@ function paginate<T extends { id: string }>(rows: T[]): Page<T> {
 
 // ─── Hàng đợi kiểm duyệt (AD-29 bước 6) ─────────────────────────────────────
 
-export type ModerationQueueSort = "submitted_asc" | "score_desc" | "score_asc" | "created_desc";
+export type ModerationQueueSort = "submitted_asc" | "submitted_desc" | "score_desc" | "score_asc" | "created_desc";
 
 export interface ModerationQueueFilter {
   status?: JobPostStatus;
@@ -121,6 +121,8 @@ export function moderationOrderBy(sort: ModerationQueueSort): Prisma.JobPostOrde
   switch (sort) {
     case "submitted_asc":
       return [{ submittedAt: { sort: "asc", nulls: "last" } }, { id: "asc" }];
+    case "submitted_desc":
+      return [{ submittedAt: { sort: "desc", nulls: "last" } }, { id: "asc" }];
     case "score_desc":
       return [{ qualityScore: { sort: "desc", nulls: "last" } }, { id: "asc" }];
     case "score_asc":
@@ -141,10 +143,12 @@ type ModerationAnchor = { id: string; submittedAt: Date | null; qualityScore: nu
 export function moderationKeysetWhere(sort: ModerationQueueSort, anchor: ModerationAnchor): Prisma.JobPostWhereInput {
   const afterId = { id: { gt: anchor.id } };
   switch (sort) {
-    case "submitted_asc": {
+    case "submitted_asc":
+    case "submitted_desc": {
       const value = anchor.submittedAt;
       if (value === null) return { submittedAt: null, ...afterId };
-      return { OR: [{ submittedAt: { gt: value } }, { submittedAt: value, ...afterId }, { submittedAt: null }] };
+      const beyond = sort === "submitted_desc" ? { lt: value } : { gt: value };
+      return { OR: [{ submittedAt: beyond }, { submittedAt: value, ...afterId }, { submittedAt: null }] };
     }
     case "score_desc":
     case "score_asc": {

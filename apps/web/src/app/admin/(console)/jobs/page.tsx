@@ -53,6 +53,7 @@ const FILTERS: { value: StatusFilter; label: string }[] = [
 const SORT_OPTIONS: Partial<Record<StatusFilter, { value: ModerationQueueSort; label: string }[]>> = {
   PENDING: [
     { value: "submitted_asc", label: "Gửi trước" },
+    { value: "submitted_desc", label: "Gửi sau" },
     { value: "score_desc", label: "Điểm cao nhất" },
     { value: "score_asc", label: "Điểm thấp nhất" },
   ],

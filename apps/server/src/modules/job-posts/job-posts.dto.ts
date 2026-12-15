@@ -74,7 +74,7 @@ export const MODERATION_BATCH_LIMIT = 50;
 
 // AD-29 bước 6 — lọc theo vùng chất lượng (UNSCORED = chưa có điểm) và chọn thứ tự.
 const QUALITY_BAND_FILTERS = ["SUGGEST_APPROVE", "NEEDS_REVIEW", "SUGGEST_REJECT", "UNSCORED"] as const;
-const MODERATION_SORTS = ["submitted_asc", "score_desc", "score_asc", "created_desc"] as const;
+const MODERATION_SORTS = ["submitted_asc", "submitted_desc", "score_desc", "score_asc", "created_desc"] as const;
 
 const moderationFilterFields = {
   status: z.enum(JOB_POST_STATUSES).optional(),
