@@ -1,7 +1,6 @@
 import { randomInt } from "node:crypto";
 import type { PrismaClient, Role, User } from "@prisma/client";
 import type {
-  AuthTokensResponse,
   LoginFailedErrorData,
   LoginLockedErrorData,
   OtpInvalidErrorData,
@@ -44,7 +43,14 @@ interface LoginLockKeys {
   ip: string;
 }
 
-export type AuthTokens = AuthTokensResponse;
+/**
+ * Cặp token cấp khi đăng nhập. Chỉ dùng trong server: controller đặt
+ * `refreshToken` vào cookie HttpOnly và chỉ trả `accessToken` cho web (AD-36).
+ */
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+}
 
 /** `change`: đổi mật khẩu ở trang Cài đặt; `reset`: trang quên mật khẩu. Cùng luồng OTP (E9). */
 export type PasswordChangeVia = "reset" | "change";
@@ -299,8 +305,20 @@ export class AuthService {
     await this.clearLoginFailures(loginLockKeys(user.email, context.ip));
   }
 
-  async refresh(refreshToken: string): Promise<{ accessToken: string }> {
+  /** Role ghi trong access token vừa cấp — controller dùng để chọn cookie của khu vực (AD-36). */
+  roleOfAccessToken(accessToken: string): Role {
+    return this.jwtService.verifyAccessToken(accessToken).role as Role;
+  }
+
+  /**
+   * `expectedRole`: khu vực web đang xin làm mới (AD-36). Cookie của khu vực này
+   * phải chứa token cùng role; lệch là cookie hỏng ⇒ 401 như token sai.
+   */
+  async refresh(refreshToken: string, expectedRole?: Role): Promise<{ accessToken: string }> {
     const payload = this.jwtService.verifyRefreshToken(refreshToken);
+    if (expectedRole && payload.role !== expectedRole) {
+      throw new AppError(401, "Invalid or expired token");
+    }
 
     // AD-31 D1: Redis / DB lỗi ⇒ 503 (web giữ phiên). Chỉ token sai, bị thu
     // hồi, tài khoản không hoạt động mới là 401 (web xoá phiên).

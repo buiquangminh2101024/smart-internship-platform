@@ -141,17 +141,17 @@ export interface ResetPasswordRequest {
   via?: "reset" | "change";
 }
 
+/** AD-36: refresh token nằm trong cookie HttpOnly `sip_rt_<role>`; body chỉ cho biết khu vực. */
 export interface RefreshRequest {
-  refreshToken: string;
+  role: Role;
 }
 
-export interface LogoutRequest {
-  refreshToken?: string;
-}
+/** AD-36: server đọc cookie theo role của access token, body để trống. */
+export type LogoutRequest = Record<string, never>;
 
+/** Phản hồi login / verify-otp / google. Refresh token không còn trong JSON (AD-36). */
 export interface AuthTokensResponse {
   accessToken: string;
-  refreshToken: string;
 }
 
 export interface RefreshResponse {

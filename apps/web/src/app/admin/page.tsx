@@ -25,9 +25,9 @@ export default function AdminLoginPage({ searchParams }: { searchParams: Promise
   const [submitting, setSubmitting] = useState(false);
 
   async function handleLogout() {
-    const refreshToken = useAdminAuthStore.getState().refreshToken ?? undefined;
     try {
-      await apiFetch("admin", "/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) });
+      // Server đọc và xoá cookie refresh token của khu vực (AD-36).
+      await apiFetch("admin", "/auth/logout", { method: "POST", body: "{}" });
     } catch {
       // Ưu tiên clear phía client ngay cả khi API logout thất bại.
     } finally {
@@ -48,6 +48,13 @@ export default function AdminLoginPage({ searchParams }: { searchParams: Promise
       const loggedInUser = await fetchProfileWithToken(tokens.accessToken);
 
       if (loggedInUser.role !== "ADMIN") {
+        // Server đã đặt cookie refresh token của khu vực ứng với tài khoản này
+        // (AD-36) ⇒ thu hồi ngay để cookie lạ không nằm lại trong trình duyệt.
+        await publicFetch("/auth/logout", {
+          method: "POST",
+          body: "{}",
+          headers: { Authorization: `Bearer ${tokens.accessToken}` },
+        }).catch(() => undefined);
         setError("Sai email hoặc mật khẩu");
         return;
       }

@@ -52,9 +52,9 @@ export function EmployerHomeHeader() {
   }, []);
 
   async function handleLogout() {
-    const refreshToken = useEmployerAuthStore.getState().refreshToken ?? undefined;
     try {
-      await apiFetch("employer", "/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) });
+      // Server đọc và xoá cookie refresh token của khu vực (AD-36).
+      await apiFetch("employer", "/auth/logout", { method: "POST", body: "{}" });
     } catch {
       // Ưu tiên clear phía client ngay cả khi API logout thất bại.
     } finally {

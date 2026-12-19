@@ -29,13 +29,14 @@ export const googleAuthSchema = z.object({
   role: registrableRole,
 });
 
+// AD-36: refresh token nằm trong cookie HttpOnly; body chỉ cho biết khu vực
+// (role) để đọc đúng cookie `sip_rt_<role>`.
 export const refreshSchema = z.object({
-  refreshToken: z.string().min(1),
+  role: z.enum(["CANDIDATE", "EMPLOYER", "ADMIN"]),
 });
 
-export const logoutSchema = z.object({
-  refreshToken: z.string().min(1).optional(),
-});
+// AD-36: logout đọc cookie theo role của access token đang dùng; body không cần gì.
+export const logoutSchema = z.object({}).passthrough().optional();
 
 export const forgotPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email(),

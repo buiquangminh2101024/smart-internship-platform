@@ -20,7 +20,7 @@ export async function fetchProfileWithToken(accessToken: string): Promise<UserPr
 }
 
 /**
- * Sau khi có accessToken/refreshToken (verify-otp, login, google), lấy hồ sơ
+ * Sau khi có accessToken (verify-otp, login, google; refresh token server đã đặt vào cookie HttpOnly, AD-36), lấy hồ sơ
  * rồi lưu session vào ĐÚNG store theo role thật trả về — không theo trang
  * đăng nhập đang đứng (xem AD-4, docs/02-architecture/ARCHITECTURE_DECISIONS.md).
  * Nhờ vậy nếu ai đó lỡ đăng nhập tài khoản Candidate trên `/login?role=EMPLOYER`,
