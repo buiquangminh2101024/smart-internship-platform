@@ -84,9 +84,9 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
   const mobileNav = useMobileNav();
 
   async function handleLogout() {
-    const refreshToken = useAdminAuthStore.getState().refreshToken ?? undefined;
     try {
-      await apiFetch("admin", "/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) });
+      // Server đọc và xoá cookie refresh token của khu vực (AD-36).
+      await apiFetch("admin", "/auth/logout", { method: "POST", body: "{}" });
     } catch {
       // Ưu tiên clear phía client ngay cả khi API logout thất bại.
     } finally {

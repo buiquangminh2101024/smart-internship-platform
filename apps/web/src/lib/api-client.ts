@@ -1,8 +1,8 @@
 import axios, { type Method } from "axios";
 import type { ApiResponse, AuthErrorCode, RefreshResponse } from "@sip/shared-types";
 import type { AuthArea } from "./auth-area";
-import { AREA_HOME, areaForPath } from "./auth-area";
-import { authStoreForArea, latestRefreshToken } from "@/stores/auth-store";
+import { AREA_HOME, ROLE_OF_AREA, areaForPath } from "./auth-area";
+import { authStoreForArea, latestSessionUserId } from "@/stores/auth-store";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
 
@@ -33,10 +33,13 @@ export class ApiError extends Error {
 // giữ đúng hành vi cũ của `fetch` (không throw khi status ngoài 2xx) để logic
 // đọc `res.status` rồi tự quyết định refresh-retry (xem apiFetch bên dưới)
 // không phải viết lại thành try/catch quanh mỗi request.
+// `withCredentials`: gửi/nhận cookie refresh token HttpOnly của `/auth/*` (AD-36)
+// cả khi web chạy khác cổng với API lúc dev; cùng origin thì trình duyệt vốn đã gửi.
 export const httpClient = axios.create({
   baseURL: API_BASE_URL,
   headers: { "Content-Type": "application/json" },
   validateStatus: () => true,
+  withCredentials: true,
 });
 
 // Instance riêng cho upload multipart (không có Content-Type mặc định) —
@@ -110,37 +113,56 @@ const refreshPromises = new Map<AuthArea, Promise<RefreshResult>>();
  */
 export type RefreshResult = { kind: "ok"; accessToken: string } | { kind: "expired" } | { kind: "unavailable" };
 
-async function requestAccessToken(refreshToken: string): Promise<RefreshResult> {
+/** Refresh token nằm trong cookie HttpOnly `sip_rt_<role>` (AD-36); body chỉ cho biết khu vực. */
+async function requestAccessToken(area: AuthArea): Promise<RefreshResult> {
   try {
-    const res = await httpClient.post<ApiResponse<RefreshResponse>>("/auth/refresh", { refreshToken });
+    const res = await httpClient.post<ApiResponse<RefreshResponse>>("/auth/refresh", { role: ROLE_OF_AREA[area] });
     if (res.status >= 200 && res.status < 300) {
       const accessToken = res.data?.success ? res.data.data?.accessToken : undefined;
       return accessToken ? { kind: "ok", accessToken } : { kind: "unavailable" };
     }
     if (res.status === 429 || res.status >= 500) return { kind: "unavailable" };
-    // 401 / 403, và 400 (body sai — refresh token hỏng trong localStorage).
+    // 401 (không có cookie, token sai / hết hạn / bị thu hồi), 403, 400.
     return { kind: "expired" };
   } catch {
     return { kind: "unavailable" };
   }
 }
 
+/** `sub` (id tài khoản) trong phần payload của JWT; không kiểm chữ ký, chỉ để so khớp phiên. */
+function accessTokenSubject(token: string): string | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const sub = (JSON.parse(json) as { sub?: unknown }).sub;
+    return typeof sub === "string" ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Refresh bằng refresh token mới nhất trong localStorage (AD-22). Nếu trong lúc
- * chờ server mà tab khác đổi phiên (đăng nhập lại) thì bỏ kết quả và refresh
- * lại bằng phiên mới — không ghi access token của phiên cũ đè lên phiên mới,
- * và không trả null (khiến `endSession` xoá phiên mới dùng chung mọi tab).
+ * Làm mới access token bằng cookie refresh token của `area` (AD-36). Cookie dùng
+ * chung mọi tab, nên giữ tinh thần AD-22 bằng cách so tài khoản:
+ * - trong lúc chờ server mà tab khác đổi phiên (đăng nhập lại) ⇒ bỏ kết quả,
+ *   làm mới lại theo phiên mới, không trả `expired` (khiến `endSession` xoá
+ *   phiên mới dùng chung mọi tab);
+ * - token nhận về thuộc tài khoản khác tài khoản đang lưu (cookie đã bị đăng
+ *   nhập khác ghi đè) ⇒ coi như hết phiên, không bao giờ ghi token lạ vào store.
  */
 async function refreshAccessToken(area: AuthArea): Promise<RefreshResult> {
-  let refreshToken = latestRefreshToken(area);
-  for (let attempt = 0; attempt < 2 && refreshToken; attempt++) {
-    const result = await requestAccessToken(refreshToken);
-    const latest = latestRefreshToken(area);
-    if (latest !== refreshToken) {
-      refreshToken = latest;
+  let userId = latestSessionUserId(area);
+  for (let attempt = 0; attempt < 2 && userId; attempt++) {
+    const result = await requestAccessToken(area);
+    const latest = latestSessionUserId(area);
+    if (latest !== userId) {
+      userId = latest;
       continue;
     }
-    if (result.kind === "ok") authStoreForArea(area).getState().setAccessToken(result.accessToken);
+    if (result.kind !== "ok") return result;
+    if (accessTokenSubject(result.accessToken) !== userId) return { kind: "expired" };
+    authStoreForArea(area).getState().setAccessToken(result.accessToken);
     return result;
   }
   return { kind: "expired" };

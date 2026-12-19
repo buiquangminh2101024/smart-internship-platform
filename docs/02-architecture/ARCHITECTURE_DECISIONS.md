@@ -1426,3 +1426,42 @@ Phần xoá phiên khi chat hết hạn của chatbot (`lib/support-chat-stream.
 - Gmail giới hạn khoảng 500 người nhận/ngày; đủ cho demo nhờ luật bỏ qua địa chỉ giả.
 
 **Ảnh hưởng:** file mới `.dockerignore`, `apps/server/Dockerfile`, `apps/web/Dockerfile`, `infra/docker-compose.prod.yaml`, `infra/nginx/nginx.prod.conf`, `infra/scripts/demo-run-now.sh`, `.env.production.example`, `apps/server/src/infrastructure/smtp-email-sender.ts`, `apps/server/src/shared/email/reserved-email-domains.ts`; sửa `apps/server/src/shared/config/env.ts`, `apps/server/src/container.ts`, `apps/server/package.json` (`nodemailer`), `.env.example`, `.github/workflows/ci.yml`.
+
+---
+
+## AD-36 — Refresh token chuyển sang cookie HttpOnly theo từng khu vực; access token vẫn ở localStorage (thay một phần AD-2, AD-4, AD-22)
+
+**Ngày:** 2026-12-19 · **Phase liên quan:** sửa theo nhận xét phản biện khoá luận (GVPB, 18/12), mục "refresh token lưu localStorage dễ lộ khi bị XSS".
+
+> **Trạng thái: ĐÃ DUYỆT (2026-12-19), ĐÃ TRIỂN KHAI, ĐÃ KIỂM TRÊN TRÌNH DUYỆT (localhost:8080, 2026-12-19): đăng nhập, tự refresh, đăng xuất, nhiều tab, nhiều khu vực, Google, OTP đều đạt.** Chủ dự án chọn phương án "chỉ chuyển refresh token" sau khi so với phương án chuyển cả access token sang bộ nhớ.
+
+**Bối cảnh:** AD-2 lưu cả access token (15 phút) và refresh token (7 ngày) trong localStorage và ghi rõ đây là rủi ro chấp nhận ở mức MVP. AD-31 đã cân nhắc cookie httpOnly nhưng hoãn vì sợ làm hỏng đăng nhập trước buổi bảo vệ. Phản biện chỉ ra đúng rủi ro này: script XSS đọc được refresh token rồi dùng ở máy khác suốt 7 ngày.
+
+**Quyết định:**
+
+1. **Server** (`apps/server/src/modules/auth`):
+   - `login`, `verify-otp`, `google` vẫn tạo cặp token như cũ (`AuthService` không đổi), nhưng controller đặt refresh token vào cookie và **chỉ trả `accessToken` trong JSON**.
+   - Mỗi khu vực một cookie, theo role của tài khoản: `sip_rt_candidate`, `sip_rt_employer`, `sip_rt_admin`. Như vậy ba khu vực vẫn độc lập như AD-4: đăng xuất Candidate không đụng phiên Admin cùng trình duyệt.
+   - Thuộc tính cookie: `HttpOnly`, `SameSite=Strict`, `Path=/api/auth` (chỉ gửi kèm các lời gọi auth, không gửi kèm mọi API), `Secure` khi `NODE_ENV=production`, `Max-Age` bằng `JWT_REFRESH_EXPIRY`.
+   - `POST /auth/refresh` nhận body `{ role }` để biết đọc cookie nào. Không nhận refresh token trong body nữa.
+   - `POST /auth/logout` đọc cookie theo role trong access token đang dùng, blacklist cả hai `jti` như cũ, rồi xoá cookie.
+   - Đọc header `Cookie` bằng một hàm nhỏ tự viết; ghi bằng `res.cookie`/`res.clearCookie` có sẵn của Express. **Không thêm `cookie-parser`.**
+   - CORS bật `credentials: true` (origin vẫn là `CORS_ORIGIN` cố định) để chạy web ở cổng 3000 gọi thẳng API ở cổng 8080 khi dev. Bản triển khai thật cùng origin nên không phụ thuộc điều này.
+2. **Web** (`apps/web`):
+   - Store theo khu vực bỏ trường `refreshToken`. localStorage chỉ còn `user` và `accessToken`.
+   - Axios gửi kèm cookie (`withCredentials`). `/auth/refresh` gửi `{ role }` của khu vực.
+   - AD-22, đồng bộ nhiều tab: cookie đã dùng chung giữa các tab, nên không cần đọc refresh token mới nhất từ localStorage nữa. Để giữ đúng tinh thần AD-22 (không ghi token của phiên cũ đè lên phiên mới), sau khi refresh, web so `sub` của access token mới với `user.id` đang lưu. Lệch thì thử lại một lần, rồi mới coi là hết phiên.
+   - Trang `/admin` nếu đăng nhập nhầm bằng tài khoản không phải Admin: server đã đặt cookie của khu vực tương ứng, nên trang gọi `/auth/logout` với token đó để thu hồi và xoá cookie. Hệ quả chấp nhận: nếu cùng trình duyệt đang đăng nhập khu vực đó, phiên ấy cũng phải đăng nhập lại. Không có rủi ro lẫn tài khoản, vì kiểm tra `sub` ở trên chặn.
+3. **Không đổi:** access token vẫn trong localStorage, sống 15 phút; chưa thêm xoay vòng refresh token (`/auth/refresh` vẫn chỉ cấp access token mới); cookie `sip_session_*` / `sip_employer_stage` cho `proxy.ts` giữ nguyên.
+
+**Lý do không chuyển luôn access token sang bộ nhớ:** script XSS đã chạy trên trang thì vẫn gọi được `/auth/refresh` (cookie tự gửi kèm) và đọc access token mới trong phản hồi, nên lợi ích thêm nhỏ. Trong khi đó có khoảng 23 chỗ trong 15 file dựa vào "có access token" để biết đã đăng nhập, sẽ nháy giao diện hoặc chuyển hướng sai sau khi tải lại trang. Ghi vào hướng phát triển.
+
+**Phương án khác đã cân nhắc:**
+- *Một cookie chung cho mọi khu vực:* phá vỡ AD-4, vì đăng nhập Employer sẽ đè phiên Candidate cùng trình duyệt.
+- *`SameSite=Lax`:* không cần, vì web và API cùng site. `Strict` chặn CSRF tốt hơn với `/auth/refresh` và `/auth/logout`.
+
+**Ảnh hưởng:**
+- Server: `auth.controller.ts`, `auth.dto.ts`, file mới `refresh-cookie.ts` và test của nó, `main.ts` (CORS).
+- Shared types: `AuthTokensResponse` chỉ còn `accessToken`; `RefreshRequest` thành `{ role }`; `LogoutRequest` rỗng.
+- Web: `stores/auth-store.ts`, `lib/api-client.ts`, `app/admin/page.tsx`, 5 shell/header gọi logout.
+- Người đang đăng nhập lúc triển khai bản này sẽ phải đăng nhập lại một lần, vì refresh token cũ nằm trong localStorage và không còn được nhận.

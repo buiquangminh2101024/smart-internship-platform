@@ -1,12 +1,33 @@
 import type { NextFunction, Request, Response } from "express";
-import type { ApiResponse } from "@sip/shared-types";
+import type { ApiResponse, AuthTokensResponse, Role } from "@sip/shared-types";
+import { AppError } from "../../shared/errors/AppError";
 import type { AuthService, AuthTokens, PasswordChangeVia } from "./auth.service";
+import {
+  clearRefreshCookieOptions,
+  readCookie,
+  refreshCookieName,
+  refreshCookieOptions,
+  type RefreshCookieConfig,
+} from "./refresh-cookie";
 
 export class AuthController {
   private readonly authService: AuthService;
+  private readonly config: RefreshCookieConfig;
 
-  constructor({ authService }: { authService: AuthService }) {
+  constructor({ authService, config }: { authService: AuthService; config: RefreshCookieConfig }) {
     this.authService = authService;
+    this.config = config;
+  }
+
+  /**
+   * AD-36: refresh token vào cookie HttpOnly của khu vực ứng với role tài khoản,
+   * JSON chỉ trả access token. Role lấy từ chính access token vừa cấp.
+   */
+  private sendSession(res: Response, tokens: AuthTokens): void {
+    const role = this.authService.roleOfAccessToken(tokens.accessToken);
+    res.cookie(refreshCookieName(role), tokens.refreshToken, refreshCookieOptions(this.config));
+    const body: ApiResponse<AuthTokensResponse> = { success: true, data: { accessToken: tokens.accessToken } };
+    res.json(body);
   }
 
   register = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -24,8 +45,7 @@ export class AuthController {
     try {
       const { email, otp } = req.body as { email: string; otp: string };
       const tokens = await this.authService.verifyOtp(email, otp);
-      const body: ApiResponse<AuthTokens> = { success: true, data: tokens };
-      res.json(body);
+      this.sendSession(res, tokens);
     } catch (error) {
       next(error);
     }
@@ -46,8 +66,7 @@ export class AuthController {
     try {
       const { email, password } = req.body as { email: string; password: string };
       const tokens = await this.authService.login(email, password, req.ip ?? "unknown");
-      const body: ApiResponse<AuthTokens> = { success: true, data: tokens };
-      res.json(body);
+      this.sendSession(res, tokens);
     } catch (error) {
       next(error);
     }
@@ -57,8 +76,7 @@ export class AuthController {
     try {
       const { idToken, role } = req.body as { idToken: string; role: "CANDIDATE" | "EMPLOYER" };
       const tokens = await this.authService.loginOrRegisterWithGoogle(idToken, role, req.ip ?? "unknown");
-      const body: ApiResponse<AuthTokens> = { success: true, data: tokens };
-      res.json(body);
+      this.sendSession(res, tokens);
     } catch (error) {
       next(error);
     }
@@ -93,8 +111,10 @@ export class AuthController {
 
   refresh = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { refreshToken } = req.body as { refreshToken: string };
-      const result = await this.authService.refresh(refreshToken);
+      const { role } = req.body as { role: Role };
+      const refreshToken = readCookie(req.headers.cookie, refreshCookieName(role));
+      if (!refreshToken) throw new AppError(401, "Missing refresh token");
+      const result = await this.authService.refresh(refreshToken, role);
       const body: ApiResponse<{ accessToken: string }> = { success: true, data: result };
       res.json(body);
     } catch (error) {
@@ -107,8 +127,10 @@ export class AuthController {
   // để blacklist, không cần verify lại token thủ công trong controller.
   logout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { refreshToken } = req.body as { refreshToken?: string };
+      const cookieName = refreshCookieName(req.user!.role);
+      const refreshToken = readCookie(req.headers.cookie, cookieName) ?? undefined;
       await this.authService.logout({ jti: req.user!.jti, exp: req.user!.exp }, refreshToken);
+      res.clearCookie(cookieName, clearRefreshCookieOptions(this.config));
       const body: ApiResponse = { success: true, message: "Logged out" };
       res.json(body);
     } catch (error) {

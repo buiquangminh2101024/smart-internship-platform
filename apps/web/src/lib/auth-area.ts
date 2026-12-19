@@ -10,6 +10,13 @@ export function areaForRole(role: Role): AuthArea {
   return "candidate";
 }
 
+/** Role tương ứng mỗi khu vực — dùng để xin làm mới đúng cookie `sip_rt_<role>` (AD-36). */
+export const ROLE_OF_AREA: Record<AuthArea, Role> = {
+  candidate: "CANDIDATE",
+  employer: "EMPLOYER",
+  admin: "ADMIN",
+};
+
 export const AREA_HOME: Record<AuthArea, string> = {
   candidate: "/",
   employer: "/employer",

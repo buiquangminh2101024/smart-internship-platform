@@ -104,7 +104,8 @@ try {
 }
 registerRealtime(container, io);
 
-app.use(cors({ origin: config.CORS_ORIGIN }));
+// credentials: cho trình duyệt gửi cookie refresh token (AD-36) khi web chạy khác cổng lúc dev.
+app.use(cors({ origin: config.CORS_ORIGIN, credentials: true }));
 app.use(express.json());
 
 // Chấm lại theo ứng viên (AD-27): đăng ký trước mọi router vì candidateService,

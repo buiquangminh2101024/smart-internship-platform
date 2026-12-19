@@ -66,9 +66,9 @@ export function CandidateHomeHeader() {
   }, [user]);
 
   async function handleLogout() {
-    const refreshToken = useCandidateAuthStore.getState().refreshToken ?? undefined;
     try {
-      await apiFetch("candidate", "/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) });
+      // Server đọc và xoá cookie refresh token của khu vực (AD-36).
+      await apiFetch("candidate", "/auth/logout", { method: "POST", body: "{}" });
     } catch {
       // Xóa session phía client ngay cả khi yêu cầu logout thất bại.
     } finally {

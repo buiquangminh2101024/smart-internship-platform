@@ -7,7 +7,6 @@ import { clearAreaCookie, setAreaCookie } from "@/lib/auth-storage";
 interface AuthState {
   user: UserProfile | null;
   accessToken: string | null;
-  refreshToken: string | null;
   /** true sau khi zustand persist đọc xong localStorage phía client (xem SessionSync). */
   hasHydrated: boolean;
   setSession: (tokens: AuthTokensResponse, user: UserProfile) => void;
@@ -16,7 +15,8 @@ interface AuthState {
   clear: () => void;
 }
 
-type PersistedAuthState = Pick<AuthState, "user" | "accessToken" | "refreshToken">;
+// AD-36: refresh token nằm trong cookie HttpOnly do server đặt, không còn ở đây.
+type PersistedAuthState = Pick<AuthState, "user" | "accessToken">;
 type AuthStore = UseBoundStore<Mutate<StoreApi<AuthState>, [["zustand/persist", PersistedAuthState]]>>;
 
 // Mỗi area (candidate/employer/admin) có store + localStorage key + cookie
@@ -35,22 +35,21 @@ function createAuthStore(area: AuthArea): AuthStore {
       (set) => ({
         user: null,
         accessToken: null,
-        refreshToken: null,
         hasHydrated: false,
         setSession: (tokens, user) => {
           setAreaCookie(area);
-          set({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, user });
+          set({ accessToken: tokens.accessToken, user });
         },
         setAccessToken: (accessToken) => set({ accessToken }),
         setUser: (user) => set({ user }),
         clear: () => {
           clearAreaCookie(area);
-          set({ user: null, accessToken: null, refreshToken: null });
+          set({ user: null, accessToken: null });
         },
       }),
       {
         name: storageKeyOf(area),
-        partialize: (state) => ({ user: state.user, accessToken: state.accessToken, refreshToken: state.refreshToken }),
+        partialize: (state) => ({ user: state.user, accessToken: state.accessToken }),
       },
     ),
   );
@@ -121,14 +120,16 @@ export function authStoreForArea(area: AuthArea): AuthStore {
 }
 
 /**
- * AD-22 — Refresh token mới nhất của `area`, đọc lại từ localStorage chứ không
- * dùng bản tab này đang giữ: tab khác có thể vừa đăng nhập lại mà sự kiện
- * `storage` chưa kịp tới (vd. đúng lúc tab được focus lại).
+ * AD-22 / AD-36 — Tài khoản đang đăng nhập ở `area`, đọc lại từ localStorage
+ * chứ không dùng bản tab này đang giữ: tab khác có thể vừa đăng nhập lại mà sự
+ * kiện `storage` chưa kịp tới (vd. đúng lúc tab được focus lại). Refresh token
+ * nằm trong cookie dùng chung mọi tab, nên api-client so tài khoản này trước và
+ * sau khi làm mới để không ghi token của phiên cũ đè lên phiên mới.
  */
-export function latestRefreshToken(area: AuthArea): string | null {
+export function latestSessionUserId(area: AuthArea): string | null {
   const store = STORES_BY_AREA[area];
   if (typeof window !== "undefined") void store.persist.rehydrate();
-  return store.getState().refreshToken;
+  return store.getState().user?.id ?? null;
 }
 
 export const useCurrentUser = (area: AuthArea): UserProfile | null => authStoreForArea(area)((s) => s.user);
