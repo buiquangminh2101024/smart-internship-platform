@@ -2,7 +2,7 @@
 
 API và quy tắc nghiệp vụ: `docs/06-backend/admin-skill-bulk/PLAN.md` (B1–B10). File này chỉ ghi phần giao diện. Trang: `apps/web/src/app/admin/(console)/skills/page.tsx`. Tuân theo skill `sip-ui` (token, component có sẵn).
 
-**Trạng thái: CHỜ DUYỆT (lập 2026-12-20).** Không thêm dependency. Dùng component có sẵn: `Button`, `Badge`, `Card`, `Input`, `Pagination`, `Dialog` / `DialogHeader` / `DialogBody` / `DialogFooter`, `Toast`.
+**Trạng thái: ĐÃ CODE (2026-12-21), chưa kiểm trên trình duyệt (F-9).** Không thêm dependency. Ghi chú triển khai ở cuối file. Dùng component có sẵn: `Button`, `Badge`, `Card`, `Input`, `Pagination`, `Dialog` / `DialogHeader` / `DialogBody` / `DialogFooter`, `Toast`.
 
 ## Quyết định đã chốt với chủ dự án (2026-12-20)
 
@@ -122,3 +122,13 @@ Các hộp đặt trong `apps/web/src/components/admin/skills/` để `page.tsx`
 7. Hai tab: xử lý một mục ở tab A, rồi thao tác hàng loạt có mục đó ở tab B → 409, câu lỗi có tên, không mục nào đổi.
 8. Số chờ duyệt trên thanh bên giảm ngay sau mỗi lượt.
 9. Tab Đã duyệt / Tất cả: không có ô tick, không có thanh thao tác.
+
+## Ghi chú triển khai (2026-12-21)
+
+- File: `app/admin/(console)/skills/page.tsx` (viết lại), `hooks/useAdminSkills.ts`, `components/admin/skills/BulkSkillDialogs.tsx`, `components/admin/skills/SkillTargetPicker.tsx`. `tsc --noEmit` (sau `next typegen`) và `eslint` cho các file này sạch.
+- **Khác plan (F-8):** nút Duyệt / Gộp / Từ chối trên từng thẻ giờ mở đúng hộp hàng loạt với một mục, gọi endpoint hàng loạt. Nhờ vậy duyệt một mục nghi trùng cũng có cảnh báo (lớp 1), và từ chối một mục cũng phải xác nhận (trước đây bấm là xoá ngay). Endpoint từng mục vẫn giữ ở server, giao diện không còn gọi.
+- Trên từng thẻ, nút chính đổi theo mục: có gợi ý trùng thì Gộp là nút chính, không có thì Duyệt.
+- Bộ lọc phụ dùng `SegmentedControl` có sẵn. Ô chọn đích (`SkillTargetPicker`) tự viết: nút hiện tên đích, bấm thì mở ô tìm + tối đa 6 kết quả. Enter chọn kết quả đầu, Esc chỉ đóng ô tìm, không đóng hộp thoại.
+- Lùi trang khi trang hiện tại hết mục chạy trong `useEffect`, vì nó đổi URL.
+- Trang này không còn dùng `useCursorPagination`. Hook vẫn được nhiều trang khác dùng nên giữ nguyên.
+
