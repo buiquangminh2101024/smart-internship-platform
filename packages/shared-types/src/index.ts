@@ -469,6 +469,34 @@ export interface MergeSkillRequest {
   targetSkillId: string;
 }
 
+/** Thứ tự danh sách `GET /admin/skills`. `suggestion`: theo tên kỹ năng gợi ý gộp, mục không có gợi ý xếp cuối. */
+export type AdminSkillSort = "newest" | "oldest" | "name_asc" | "name_desc" | "suggestion";
+
+/** Lọc kỹ năng chờ duyệt: `suspected` = có gợi ý trùng (`pendingMatchSkill`), `new` = không có. */
+export type AdminSkillMatchFilter = "suspected" | "new";
+
+/** `GET /admin/skills`: phân trang bằng số, 10 mục mỗi trang. */
+export interface AdminSkillListResponse extends PaginatedResponse<AdminSkillDto> {
+  total: number;
+  /** Chỉ có khi lọc `status=PENDING`: số mục chờ duyệt theo từng loại, để hiện trên nút lọc. */
+  counts?: { suspected: number; new: number };
+}
+
+/** `POST /admin/skills/bulk-approve` và `bulk-reject`: 1–10 id. */
+export interface BulkSkillIdsRequest {
+  ids: string[];
+}
+
+/** `POST /admin/skills/bulk-merge`: 1–10 cặp; mỗi nguồn có đích riêng, gộp chung một đích khi mọi `targetId` giống nhau. */
+export interface BulkMergeSkillsRequest {
+  items: { sourceId: string; targetId: string }[];
+}
+
+/** Số kỹ năng đã xử lý trong một lượt hàng loạt. */
+export interface BulkSkillResult {
+  count: number;
+}
+
 /**
  * Kỹ năng gắn trên tin tuyển dụng. API công khai chỉ trả skill APPROVED; API của
  * chính Employer trả cả PENDING để form sửa tin không làm mất kỹ năng họ vừa đề xuất.

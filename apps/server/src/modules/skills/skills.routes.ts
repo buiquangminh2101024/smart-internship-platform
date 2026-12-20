@@ -10,7 +10,13 @@ import { SkillsRepository } from "./skills.repository";
 import { SkillAliasRepository } from "./skill-alias.repository";
 import { SkillEmbeddingService } from "./skill-embedding.service";
 import { SkillDedupeService } from "./skill-dedupe.service";
-import { adminSkillListQuerySchema, mergeSkillSchema, suggestSkillSchema } from "./skills.dto";
+import {
+  adminSkillListQuerySchema,
+  bulkMergeSkillsSchema,
+  bulkSkillIdsSchema,
+  mergeSkillSchema,
+  suggestSkillSchema,
+} from "./skills.dto";
 
 // Không có module `admin` riêng — hành động chỉ-Admin nằm trong module sở hữu
 // resource (giống companies.routes.ts, xem PROJECT_STRUCTURE.md §5).
@@ -38,6 +44,17 @@ export function skillsRouter(container: AwilixContainer): Router {
 
   router.get("/admin/skills", ...adminOnly, validate(adminSkillListQuerySchema, "query"), (req, res, next) => {
     void resolveController().list(req, res, next);
+  });
+  // Hàng loạt (docs/06-backend/admin-skill-bulk/PLAN.md). Khai báo trước các route
+  // `/admin/skills/:id/...` cho dễ đọc; đường dẫn khác số đoạn nên không đè nhau.
+  router.post("/admin/skills/bulk-approve", ...adminOnly, validate(bulkSkillIdsSchema), (req, res, next) => {
+    void resolveController().bulkApprove(req, res, next);
+  });
+  router.post("/admin/skills/bulk-reject", ...adminOnly, validate(bulkSkillIdsSchema), (req, res, next) => {
+    void resolveController().bulkReject(req, res, next);
+  });
+  router.post("/admin/skills/bulk-merge", ...adminOnly, validate(bulkMergeSkillsSchema), (req, res, next) => {
+    void resolveController().bulkMerge(req, res, next);
   });
   router.post("/admin/skills/:id/approve", ...adminOnly, (req, res, next) => {
     void resolveController().approve(req, res, next);
