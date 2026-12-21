@@ -523,9 +523,29 @@ export function CvExtractionPreview({
           <EmptyNote />
         ) : editable ? (
           <div className="grid gap-2">
-            <p className="text-xs text-text-muted">
-              Bạn có thể nhập số năm kinh nghiệm cho từng kỹ năng. Bỏ trống nếu bạn chưa có.
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+              <p className="text-xs text-text-muted">
+                Bấm vào tên kỹ năng để bỏ hoặc chọn lại. Nhập số năm kinh nghiệm nếu bạn có, bỏ trống nếu chưa có.
+              </p>
+              <div className="flex shrink-0 items-center gap-3 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setExcludedSkills([])}
+                  disabled={excludedSkills.length === 0}
+                  className="cursor-pointer text-brand-700 hover:underline disabled:cursor-default disabled:text-text-subtle disabled:no-underline"
+                >
+                  Chọn tất cả
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExcludedSkills([...data.skills])}
+                  disabled={keptSkills.length === 0}
+                  className="cursor-pointer text-brand-700 hover:underline disabled:cursor-default disabled:text-text-subtle disabled:no-underline"
+                >
+                  Bỏ chọn tất cả
+                </button>
+              </div>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {data.skills.map((skill) => {
                 const off = excludedSkills.includes(skill);
