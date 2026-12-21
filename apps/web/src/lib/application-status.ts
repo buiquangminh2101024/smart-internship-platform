@@ -35,3 +35,28 @@ export const APPLICATION_STATUSES: ApplicationStatus[] = [
 export function isFinalApplicationStatus(status: ApplicationStatus): boolean {
   return status === "ACCEPTED" || status === "REJECTED" || status === "CANCELLED" || status === "JOB_CLOSED";
 }
+
+/** Năm bước của một hồ sơ thuận lợi, theo state machine (dải tiến trình ở chi tiết hồ sơ). */
+export const APPLICATION_PROGRESS: ApplicationStatus[] = ["PENDING", "REVIEWING", "SHORTLISTED", "INTERVIEWING", "ACCEPTED"];
+
+export type NextStep = "REVIEWING" | "SHORTLISTED" | "SCHEDULE" | "ACCEPTED";
+
+/**
+ * Bước tiếp theo API cho phép (ngoài "Từ chối"). `SCHEDULE` cùng điều kiện "Chờ đặt lịch"
+ * của server (`AWAITING_SCHEDULE`): Vào danh sách rút gọn, hoặc Mời phỏng vấn mà không còn
+ * lịch SCHEDULED. Trạng thái cuối trả null.
+ */
+export function nextStepOf(status: ApplicationStatus, hasScheduledInterview: boolean): NextStep | null {
+  switch (status) {
+    case "PENDING":
+      return "REVIEWING";
+    case "REVIEWING":
+      return "SHORTLISTED";
+    case "SHORTLISTED":
+      return "SCHEDULE";
+    case "INTERVIEWING":
+      return hasScheduledInterview ? "ACCEPTED" : "SCHEDULE";
+    default:
+      return null;
+  }
+}

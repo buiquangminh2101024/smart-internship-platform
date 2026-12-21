@@ -352,7 +352,7 @@ export class ApplicationsService {
       jobPostId: app.jobPostId,
       jobPostTitle: app.jobPost.title,
       companyName: app.jobPost.company.name,
-      candidateUserId: app.candidate.userId,
+      candidateUserId: app.candidate.user.id,
     };
     const changed = await this.prisma.$transaction((tx) => this.applyStatusChange(tx, target, dto.status, userId));
     if (!changed) throw new AppError(409, "Trạng thái hồ sơ vừa được thay đổi. Tải lại để xem trạng thái mới.");

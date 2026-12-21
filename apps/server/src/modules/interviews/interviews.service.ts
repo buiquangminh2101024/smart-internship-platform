@@ -2,6 +2,7 @@ import type { InterviewMode, PrismaClient } from "@prisma/client";
 import type {
   AwaitingScheduleApplication,
   AwaitingSchedulePage,
+  BatchRescheduleFailureReason,
   BatchScheduleFailureReason,
   CandidateInterview,
   EmployerInterview,
@@ -13,6 +14,7 @@ import type { EmployerIdentity, EmployerIdentityCache } from "../employers/emplo
 import type { NotificationsService } from "../notifications/notifications.service";
 import { toAwaitingScheduleApplication, toCandidateInterview, toEmployerInterview } from "./interview.mapper";
 import type {
+  BatchRescheduleInterviewsDto,
   BatchScheduleInterviewsDto,
   CancelInterviewDto,
   ListAwaitingScheduleQuery,
@@ -96,6 +98,10 @@ export type BatchScheduleResult =
   | { ok: true; items: EmployerInterview[] }
   | { ok: false; failures: Array<{ applicationId: string; reason: BatchScheduleFailureReason }> };
 
+export type BatchRescheduleResult =
+  | { ok: true; items: EmployerInterview[]; changedCount: number }
+  | { ok: false; failures: Array<{ interviewId: string; reason: BatchRescheduleFailureReason }> };
+
 /**
  * Lịch phỏng vấn (AD-16 M2, D12). Thao tác theo phạm vi công ty: employer nào
  * của công ty cũng đặt/đổi/huỷ được lịch của hồ sơ thuộc tin của công ty.
@@ -159,6 +165,71 @@ export class InterviewsService {
     const result = await this.book(employer, slots, commonFields(dto));
     if (!result.ok) return result;
     return { ok: true, items: result.interviews.map(toEmployerInterview) };
+  }
+
+  /**
+   * Đổi lịch hàng loạt, tất cả hoặc không (employer-application-pages mục 4). Giờ mới xếp như
+   * `scheduleBatch` theo thứ tự `interviewIds`. Có lịch không đổi được thì trả danh sách lỗi,
+   * không đổi gì; một lịch bị đổi hay huỷ chen vào giữa thì rollback cả lô (409). Mỗi lịch
+   * thực sự đổi gửi một INTERVIEW_RESCHEDULED, không gửi thông báo huỷ.
+   */
+  async rescheduleBatch(userId: string, dto: BatchRescheduleInterviewsDto): Promise<BatchRescheduleResult> {
+    const employer = await this.requireEmployer(userId);
+    const step = dto.arrangement === "SEQUENTIAL" ? (dto.durationMinutes + dto.gapMinutes) * MINUTE_MS : 0;
+    const slots = dto.interviewIds.map((interviewId, index) => ({
+      interviewId,
+      scheduledAt: new Date(dto.startAt.getTime() + index * step),
+    }));
+    assertBookable(slots[0]!.scheduledAt);
+    assertBookable(slots[slots.length - 1]!.scheduledAt);
+
+    return this.prisma.$transaction(
+      async (tx): Promise<BatchRescheduleResult> => {
+        const current = await this.interviewsRepository.findManyByIdsForCompany(dto.interviewIds, employer.companyId, tx);
+        const byId = new Map(current.map((interview) => [interview.id, interview]));
+        const now = Date.now();
+
+        const failures: Array<{ interviewId: string; reason: BatchRescheduleFailureReason }> = [];
+        for (const id of dto.interviewIds) {
+          const interview = byId.get(id);
+          if (!interview) failures.push({ interviewId: id, reason: "NOT_FOUND" });
+          else if (interview.status !== "SCHEDULED") failures.push({ interviewId: id, reason: "CANCELLED" });
+          else if (interview.scheduledAt.getTime() <= now) failures.push({ interviewId: id, reason: "ALREADY_TAKEN_PLACE" });
+          else if (interview.application.status !== "INTERVIEWING") failures.push({ interviewId: id, reason: "APPLICATION_CLOSED" });
+        }
+        if (failures.length > 0) return { ok: false, failures };
+
+        const items: InterviewWithRelations[] = [];
+        let changedCount = 0;
+        for (const slot of slots) {
+          const before = byId.get(slot.interviewId)!;
+          const changes = diff(before, {
+            scheduledAt: slot.scheduledAt,
+            durationMinutes: dto.durationMinutes,
+            mode: dto.mode,
+            location: dto.location,
+            note: dto.note,
+          });
+          if (Object.keys(changes).length === 0) {
+            items.push(before);
+            continue;
+          }
+          const count = await this.interviewsRepository.updateIfUpcoming(slot.interviewId, changes, tx);
+          if (count === 0) throw new AppError(409, "An interview in this batch was just changed; reload and try again");
+          const after = (await this.interviewsRepository.findById(slot.interviewId, tx))!;
+          await this.notificationsService.notify(
+            "INTERVIEW_RESCHEDULED",
+            after.application.candidate.userId,
+            { ...interviewDetails(after), previousScheduledAt: before.scheduledAt },
+            tx,
+          );
+          items.push(after);
+          changedCount++;
+        }
+        return { ok: true, items: items.map(toEmployerInterview), changedCount };
+      },
+      { timeout: BATCH_TRANSACTION_TIMEOUT_MS },
+    );
   }
 
   async reschedule(userId: string, interviewId: string, dto: RescheduleInterviewDto): Promise<EmployerInterview> {

@@ -18,7 +18,7 @@ Từ trên xuống, nội dung tối đa 1240px như các trang portal khác:
 
 1. **Tiêu đề** "Ứng viên" và dòng phụ "N hồ sơ của M tin".
 2. **Tab trạng thái** dạng gạch chân, cuộn ngang ở màn hẹp: Tất cả · Chờ duyệt · Đang xem xét · Vào danh sách rút gọn · Mời phỏng vấn · Được nhận · Bị từ chối · Đã huỷ. Số đếm lấy từ `statusCounts`. Nhãn dùng đúng `APPLICATION_STATUS_LABEL` của server, không viết lại. (Ở câu trả lời trước mình gọi tạm là "Chờ xử lý" / "Danh sách ngắn"; plan theo từ vựng cố định.)
-3. **Thanh lọc:** ô tìm "Tìm theo tên hoặc email" (debounce 300ms bằng `useDebounce`, cần ≥ 2 ký tự); ô chọn tin (từ `jobCounts`, kèm số hồ sơ, tin không còn hiển thị ghi thêm trạng thái); ô sắp xếp "Nộp lâu nhất trước" / "Mới nhất trước" / "Khớp kỹ năng nhiều nhất" (`sort=skills`, D10). Khi đang lọc theo một tin: link "Xếp theo độ phù hợp" sang `/employer/jobs/[id]/applications` (Q1). Hai tên "khớp kỹ năng" và "độ phù hợp" giữ tách biệt, không dùng lẫn.
+3. **Thanh lọc:** ô tìm "Tìm theo tên hoặc email" (debounce 300ms bằng `useDebounce`, cần ≥ 2 ký tự); ô chọn tin (từ `jobCounts`, kèm số hồ sơ, tin không còn hiển thị ghi thêm trạng thái); ô sắp xếp "Nộp lâu nhất trước" / "Mới nhất trước" / "Khớp kỹ năng nhiều nhất" (`sort=skills`, D10). Khi đang lọc theo một tin: link "Xếp theo độ phù hợp" sang `/employer/jobs/[id]/applications` (Q1). *(2026-12-21: trang theo tin đã gộp vào trang này, xem `docs/05-frontend/phases/employer-application-pages/PLAN.md`; `/employer/jobs/[id]/applications` giờ chuyển hướng sang `?job=<id>&sort=match`.)* Hai tên "khớp kỹ năng" và "độ phù hợp" giữ tách biệt, không dùng lẫn.
 4. **Danh sách**, mỗi hàng:
    - ô chọn;
    - ô chữ cái đầu tên, tên ứng viên (link trang chi tiết), trường;

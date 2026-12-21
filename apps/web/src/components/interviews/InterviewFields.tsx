@@ -112,6 +112,7 @@ export function InterviewFields({
   /** Chèn sau ô thời lượng (vd. "Nghỉ giữa buổi" của lô). */
   afterDuration,
   disabled = false,
+  timeOnly = false,
 }: {
   idPrefix: string;
   values: InterviewFormValues;
@@ -120,6 +121,8 @@ export function InterviewFields({
   batch?: boolean;
   afterDuration?: ReactNode;
   disabled?: boolean;
+  /** Chỉ ngày, giờ, thời lượng (đổi lịch hàng loạt giữ hình thức, địa điểm, ghi chú cũ). */
+  timeOnly?: boolean;
 }) {
   const today = vnTodayIso();
   const online = values.mode === "ONLINE";
@@ -163,79 +166,83 @@ export function InterviewFields({
       />
       {afterDuration}
 
-      <fieldset className="col-span-full grid min-w-0 gap-1.5" disabled={disabled}>
-        <legend className="mb-1.5 text-sm font-medium text-text-strong">
-          Hình thức<span className="text-red-600"> *</span>
-        </legend>
-        <div className="grid grid-cols-2 gap-2 max-[480px]:grid-cols-1">
-          <OptionCard
-            name={`${idPrefix}-mode`}
-            checked={online}
-            icon="video"
-            title="Online"
-            description="Gửi liên kết họp cho ứng viên."
-            onSelect={() => onChange({ ...values, mode: "ONLINE" }, "mode")}
-          />
-          <OptionCard
-            name={`${idPrefix}-mode`}
-            checked={!online}
-            icon="building-2"
-            title="Tại văn phòng"
-            description="Điền sẵn địa chỉ công ty."
-            onSelect={() => onChange({ ...values, mode: "ONSITE" }, "mode")}
-          />
-        </div>
-      </fieldset>
+      {timeOnly ? null : (
+        <>
+          <fieldset className="col-span-full grid min-w-0 gap-1.5" disabled={disabled}>
+            <legend className="mb-1.5 text-sm font-medium text-text-strong">
+              Hình thức<span className="text-red-600"> *</span>
+            </legend>
+            <div className="grid grid-cols-2 gap-2 max-[480px]:grid-cols-1">
+              <OptionCard
+                name={`${idPrefix}-mode`}
+                checked={online}
+                icon="video"
+                title="Online"
+                description="Gửi liên kết họp cho ứng viên."
+                onSelect={() => onChange({ ...values, mode: "ONLINE" }, "mode")}
+              />
+              <OptionCard
+                name={`${idPrefix}-mode`}
+                checked={!online}
+                icon="building-2"
+                title="Tại văn phòng"
+                description="Điền sẵn địa chỉ công ty."
+                onSelect={() => onChange({ ...values, mode: "ONSITE" }, "mode")}
+              />
+            </div>
+          </fieldset>
 
-      {/* className của Input gắn vào thẻ <input>, nên bọc ngoài để trải hết hai cột. */}
-      <div className="col-span-full">
-        <Input
-          id={fieldId(idPrefix, "location")}
-          type={online ? "url" : "text"}
-          label={online ? "Liên kết họp" : "Địa chỉ"}
-          required
-          maxLength={500}
-          placeholder={online ? "https://meet.google.com/…" : "Số nhà, đường, phường, quận, tỉnh/thành"}
-          hint={
-            online
-              ? "Dán liên kết Google Meet, Zoom hoặc Microsoft Teams."
-              : "Đã điền sẵn địa chỉ công ty. Sửa nếu phỏng vấn ở nơi khác."
-          }
-          value={values.locations[values.mode]}
-          error={errors.location}
-          disabled={disabled}
-          onChange={(event) =>
-            onChange({ ...values, locations: { ...values.locations, [values.mode]: event.target.value } }, "location")
-          }
-        />
-      </div>
+          {/* className của Input gắn vào thẻ <input>, nên bọc ngoài để trải hết hai cột. */}
+          <div className="col-span-full">
+            <Input
+              id={fieldId(idPrefix, "location")}
+              type={online ? "url" : "text"}
+              label={online ? "Liên kết họp" : "Địa chỉ"}
+              required
+              maxLength={500}
+              placeholder={online ? "https://meet.google.com/…" : "Số nhà, đường, phường, quận, tỉnh/thành"}
+              hint={
+                online
+                  ? "Dán liên kết Google Meet, Zoom hoặc Microsoft Teams."
+                  : "Đã điền sẵn địa chỉ công ty. Sửa nếu phỏng vấn ở nơi khác."
+              }
+              value={values.locations[values.mode]}
+              error={errors.location}
+              disabled={disabled}
+              onChange={(event) =>
+                onChange({ ...values, locations: { ...values.locations, [values.mode]: event.target.value } }, "location")
+              }
+            />
+          </div>
 
-      <div className="col-span-full grid gap-1.5">
-        <div className="flex justify-between gap-2">
-          <label htmlFor={fieldId(idPrefix, "note")} className="text-sm font-medium text-text-strong">
-            Ghi chú gửi ứng viên
-          </label>
-          <span className="font-num text-[13px] text-text-muted tabular-nums" aria-hidden>
-            {values.note.length}/{NOTE_MAX}
-          </span>
-        </div>
-        <Textarea
-          id={fieldId(idPrefix, "note")}
-          rows={3}
-          maxLength={NOTE_MAX}
-          value={values.note}
-          disabled={disabled}
-          placeholder="Ví dụ: chuẩn bị portfolio; mang CCCD khi đến văn phòng"
-          aria-describedby={`${fieldId(idPrefix, "note")}-hint`}
-          onChange={(event) => onChange({ ...values, note: event.target.value }, "note")}
-        />
-        <span id={`${fieldId(idPrefix, "note")}-hint`} className="text-[13px] text-text-muted">
-          Không bắt buộc.{" "}
-          {batch
-            ? "Mỗi ứng viên nhận cùng ghi chú này trong email riêng."
-            : "Ứng viên thấy ghi chú trong email và trang hồ sơ."}
-        </span>
-      </div>
+          <div className="col-span-full grid gap-1.5">
+            <div className="flex justify-between gap-2">
+              <label htmlFor={fieldId(idPrefix, "note")} className="text-sm font-medium text-text-strong">
+                Ghi chú gửi ứng viên
+              </label>
+              <span className="font-num text-[13px] text-text-muted tabular-nums" aria-hidden>
+                {values.note.length}/{NOTE_MAX}
+              </span>
+            </div>
+            <Textarea
+              id={fieldId(idPrefix, "note")}
+              rows={3}
+              maxLength={NOTE_MAX}
+              value={values.note}
+              disabled={disabled}
+              placeholder="Ví dụ: chuẩn bị portfolio; mang CCCD khi đến văn phòng"
+              aria-describedby={`${fieldId(idPrefix, "note")}-hint`}
+              onChange={(event) => onChange({ ...values, note: event.target.value }, "note")}
+            />
+            <span id={`${fieldId(idPrefix, "note")}-hint`} className="text-[13px] text-text-muted">
+              Không bắt buộc.{" "}
+              {batch
+                ? "Mỗi ứng viên nhận cùng ghi chú này trong email riêng."
+                : "Ứng viên thấy ghi chú trong email và trang hồ sơ."}
+            </span>
+          </div>
+        </>
+      )}
     </div>
   );
 }

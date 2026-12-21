@@ -5,6 +5,7 @@ import { authorize } from "../../shared/middleware/authorize";
 import { validate } from "../../shared/middleware/validate";
 import { InterviewsController } from "./interviews.controller";
 import {
+  batchRescheduleInterviewsSchema,
   batchScheduleInterviewsSchema,
   cancelInterviewSchema,
   listAwaitingScheduleQuerySchema,
@@ -46,6 +47,15 @@ export function interviewsRouter(container: AwilixContainer): Router {
   router.post("/employer/interviews/batch", ...employerGuard, validate(batchScheduleInterviewsSchema), (req, res, next) => {
     void resolveController().scheduleBatch(req, res, next);
   });
+
+  router.post(
+    "/employer/interviews/batch-reschedule",
+    ...employerGuard,
+    validate(batchRescheduleInterviewsSchema),
+    (req, res, next) => {
+      void resolveController().rescheduleBatch(req, res, next);
+    },
+  );
 
   router.get(
     "/employer/interviews/awaiting",

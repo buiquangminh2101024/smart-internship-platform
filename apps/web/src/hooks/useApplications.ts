@@ -76,18 +76,6 @@ export function useCancelApplication() {
 
 // --- Employer Hooks ---
 
-export function useEmployerJobApplications(jobId: string, status?: ApplicationStatus) {
-  return useQuery({
-    queryKey: ["employer", "job-posts", jobId, "applications", status],
-    queryFn: async () => {
-      const query = status ? "?status=" + status : "";
-      const res = await apiFetch<PaginatedResponse<EmployerApplicationDetail>>("employer", "/employer/job-posts/" + jobId + "/applications" + query);
-      return res.items;
-    },
-    enabled: !!jobId,
-  });
-}
-
 export function useEmployerApplication(id: string) {
   return useQuery({
     queryKey: ["employer", "applications", id],
@@ -107,12 +95,13 @@ export function useUpdateApplicationStatus() {
         body: JSON.stringify(data)
       });
     },
-    onSuccess: (data, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: ["employer", "applications", id] });
-      void queryClient.invalidateQueries({ queryKey: ["employer", "job-posts", data.jobPostId, "applications"] });
+    onSuccess: async (_data, { id }) => {
       // Chỉ đánh dấu cũ: dashboard (và số chờ trên menu) tự tải lại khi được dùng lại.
       void queryClient.invalidateQueries({ queryKey: ["employer", "dashboard"], refetchType: "none" });
       markCompanyListsStale(queryClient);
+      // Chờ trang chi tiết đang mở tải lại xong mới kết thúc, để nút bước cũ không còn bấm được
+      // sau khi đã báo thành công. Ở trang danh sách, chi tiết không mở nên xong ngay.
+      await queryClient.invalidateQueries({ queryKey: ["employer", "applications", id] });
     },
   });
 }
@@ -177,12 +166,6 @@ export function useBulkUpdateApplicationStatus() {
       for (const id of result.updated) {
         void queryClient.invalidateQueries({ queryKey: ["employer", "applications", id] });
       }
-      // Không biết tin của từng hồ sơ ⇒ đánh dấu cũ mọi danh sách hồ sơ theo tin.
-      void queryClient.invalidateQueries({
-        predicate: ({ queryKey }) =>
-          queryKey[0] === "employer" && queryKey[1] === "job-posts" && queryKey[3] === "applications",
-        refetchType: "none",
-      });
       void queryClient.invalidateQueries({ queryKey: ["employer", "dashboard"], refetchType: "none" });
       markCompanyListsStale(queryClient);
     },
