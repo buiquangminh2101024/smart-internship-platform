@@ -1,6 +1,14 @@
 import type { NextFunction, Request, Response } from "express";
-import type { CatalogEntryStatus } from "@prisma/client";
-import type { AdminSkillDto, ApiResponse, PaginatedResponse, SuggestSkillResponse } from "@sip/shared-types";
+import type {
+  AdminSkillDto,
+  AdminSkillListResponse,
+  ApiResponse,
+  BulkMergeSkillsRequest,
+  BulkSkillIdsRequest,
+  BulkSkillResult,
+  SuggestSkillResponse,
+} from "@sip/shared-types";
+import type { AdminSkillListQuery } from "./skills.dto";
 import type { SkillsService } from "./skills.service";
 
 export class SkillsController {
@@ -22,11 +30,9 @@ export class SkillsController {
 
   list = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const data = await this.skillsService.listForAdmin(
-        req.query.status as CatalogEntryStatus | undefined,
-        req.query.cursor as string | undefined,
-      );
-      const body: ApiResponse<PaginatedResponse<AdminSkillDto>> = { success: true, data };
+      // validate(adminSkillListQuerySchema, "query") đã thay req.query bằng dữ liệu đã coerce + mặc định.
+      const data = await this.skillsService.listForAdmin(req.query as unknown as AdminSkillListQuery);
+      const body: ApiResponse<AdminSkillListResponse> = { success: true, data };
       res.json(body);
     } catch (error) {
       next(error);
@@ -59,6 +65,36 @@ export class SkillsController {
     try {
       await this.skillsService.merge(req.user!.id, String(req.params.id), String(req.body.targetSkillId));
       res.json({ success: true } satisfies ApiResponse);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  bulkApprove = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { ids } = req.body as BulkSkillIdsRequest;
+      const data = await this.skillsService.bulkApprove(req.user!.id, ids);
+      res.json({ success: true, data } satisfies ApiResponse<BulkSkillResult>);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  bulkReject = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { ids } = req.body as BulkSkillIdsRequest;
+      const data = await this.skillsService.bulkReject(req.user!.id, ids);
+      res.json({ success: true, data } satisfies ApiResponse<BulkSkillResult>);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  bulkMerge = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { items } = req.body as BulkMergeSkillsRequest;
+      const data = await this.skillsService.bulkMerge(req.user!.id, items);
+      res.json({ success: true, data } satisfies ApiResponse<BulkSkillResult>);
     } catch (error) {
       next(error);
     }

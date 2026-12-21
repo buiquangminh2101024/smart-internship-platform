@@ -63,6 +63,31 @@ export const batchScheduleInterviewsSchema = z.object({
 });
 export type BatchScheduleInterviewsDto = z.infer<typeof batchScheduleInterviewsSchema>;
 
+/**
+ * Đổi lịch hàng loạt (employer-application-pages mục 4). `mode` và `location` đi cùng nhau:
+ * áp một địa điểm cho cả lô mà giữ hình thức riêng từng lịch dễ thành link họp cho buổi tại văn phòng.
+ */
+export const batchRescheduleInterviewsSchema = z
+  .object({
+    interviewIds: z
+      .array(z.string().min(1))
+      .min(1, "Cần chọn ít nhất một lịch")
+      .max(BATCH_MAX_APPLICATIONS, `Tối đa ${BATCH_MAX_APPLICATIONS} lịch mỗi lần`)
+      .refine((ids) => new Set(ids).size === ids.length, { message: "Danh sách lịch bị trùng" }),
+    arrangement: z.enum(["SEQUENTIAL", "GROUP"]),
+    startAt: isoDateTime,
+    durationMinutes: durationMinutes.default(45),
+    gapMinutes: z.number().int().min(0).max(120).default(0),
+    mode: z.nativeEnum(InterviewMode).optional(),
+    location: location.optional(),
+    note: note.optional(),
+  })
+  .refine((value) => (value.mode === undefined) === (value.location === undefined), {
+    message: "Đổi hình thức thì cần cả liên kết họp hoặc địa chỉ",
+    path: ["location"],
+  });
+export type BatchRescheduleInterviewsDto = z.infer<typeof batchRescheduleInterviewsSchema>;
+
 /** "Chờ đặt lịch": 50 hồ sơ mỗi trang, tối đa 100 (D18). */
 export const AWAITING_PAGE_DEFAULT = 50;
 export const AWAITING_PAGE_MAX = 100;

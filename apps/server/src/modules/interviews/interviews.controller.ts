@@ -2,6 +2,8 @@ import type { NextFunction, Request, Response } from "express";
 import type {
   ApiResponse,
   AwaitingSchedulePage,
+  BatchRescheduleInterviewsFailure,
+  BatchRescheduleInterviewsResponse,
   BatchScheduleInterviewsFailure,
   BatchScheduleInterviewsResponse,
   CandidateInterview,
@@ -45,6 +47,29 @@ export class InterviewsController {
       }
       const body: ApiResponse<BatchScheduleInterviewsResponse> = { success: true, data: { items: result.items } };
       res.status(201).json(body);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /** Lô có lịch không đổi được trả 409 kèm lỗi từng lịch trong `data`, không lịch nào bị đổi. */
+  rescheduleBatch = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const result = await this.interviewsService.rescheduleBatch(req.user!.id, req.body);
+      if (!result.ok) {
+        const body: ApiResponse<BatchRescheduleInterviewsFailure> = {
+          success: false,
+          error: "Some interviews cannot be rescheduled; no interview was changed",
+          data: { failures: result.failures },
+        };
+        res.status(409).json(body);
+        return;
+      }
+      const body: ApiResponse<BatchRescheduleInterviewsResponse> = {
+        success: true,
+        data: { items: result.items, changedCount: result.changedCount },
+      };
+      res.json(body);
     } catch (error) {
       next(error);
     }

@@ -3,12 +3,14 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
+  ApplicationInterview,
   ApplicationStatus,
   AwaitingScheduleApplication,
   BulkApplicationTargetStatus,
   BulkUpdateApplicationStatusResult,
   EmployerApplicationListItem,
   EmployerApplicationsFocus,
+  EmployerApplicationsPage as ApplicationsListPage,
   EmployerInterview,
 } from "@sip/shared-types";
 import { ApiError } from "@/lib/api-client";
@@ -27,7 +29,9 @@ import { ToastViewport, type ToastData } from "@/components/ui/Toast";
 import { BlockError, BlockSkeleton } from "@/components/dashboard/BlockState";
 import { DashButton } from "@/components/dashboard/DashButton";
 import { SelectionBar, TriStateCheckbox } from "@/components/interviews/SelectionBar";
-import { useInterviewScheduling } from "@/components/interviews/useInterviewScheduling";
+import { useInterviewActions, type InterviewChange } from "@/components/interviews/useInterviewActions";
+import { BatchRescheduleDialog } from "@/components/interviews/BatchRescheduleDialog";
+import { useEmployerMe } from "@/hooks/useEmployerMe";
 import {
   ApplicationCard,
   ApplicationTableRow,
@@ -37,6 +41,7 @@ import {
 } from "@/components/applications/ApplicationRow";
 import { ApplicationBulkActions, type BulkAction, type BulkCounts } from "@/components/applications/ApplicationBulkActions";
 import { ApplicationsToolbar } from "@/components/applications/ApplicationsToolbar";
+import { JobContextBar } from "@/components/applications/JobContextBar";
 import { defaultSortFor, useApplicationsPageParams } from "@/components/applications/useApplicationsPageParams";
 
 let toastIdCounter = 0;
@@ -150,12 +155,46 @@ function toAwaiting(item: EmployerApplicationListItem): AwaitingScheduleApplicat
   };
 }
 
+/** Lịch sắp tới của dòng thành `EmployerInterview` cho hộp đổi lịch. */
+function rowInterview(item: EmployerApplicationListItem): EmployerInterview | null {
+  const next = item.nextInterview;
+  if (!next) return null;
+  return {
+    ...next,
+    applicationId: item.applicationId,
+    candidateName: item.candidate.fullName,
+    candidateAvatarUrl: item.candidate.avatarUrl,
+    jobPostId: item.jobPost.id,
+    jobPostTitle: item.jobPost.title,
+  };
+}
+
+function toApplicationInterview(interview: EmployerInterview): ApplicationInterview {
+  const { id, scheduledAt, durationMinutes, mode, location, note, status, cancelReason, createdById, createdAt } = interview;
+  return { id, scheduledAt, durationMinutes, mode, location, note, status, cancelReason, createdById, createdAt };
+}
+
+/** Hồ sơ đổi lịch được: đang Mời phỏng vấn và còn lịch sắp tới (cùng điều kiện với server). */
+function canReschedule(item: EmployerApplicationListItem): boolean {
+  return item.status === "INTERVIEWING" && item.nextInterview !== null;
+}
+
 /** Trạng thái mới của một hồ sơ vừa thao tác trong phiên. */
 interface Handled {
   status: ApplicationStatus;
   awaitingSchedule: boolean;
-  nextInterviewAt: string | null;
+  nextInterview: ApplicationInterview | null;
   note: string;
+}
+
+/** Hồ sơ có lịch vừa đặt hoặc đổi: Mời phỏng vấn, lịch sắp tới là lịch đó. */
+function handledInterview(interview: EmployerInterview, verb: "đặt" | "đổi"): Handled {
+  return {
+    status: "INTERVIEWING",
+    awaitingSchedule: false,
+    nextInterview: toApplicationInterview(interview),
+    note: `Đã ${verb} lịch ${formatVnDayMonth(interview.scheduledAt)} · ${formatVnTime(interview.scheduledAt)}`,
+  };
 }
 
 /**
@@ -182,7 +221,7 @@ function handledFor(item: EmployerApplicationListItem, to: SingleTarget): Handle
     status: to,
     awaitingSchedule: to === "SHORTLISTED",
     // Từ chối / nhận: server huỷ lịch sắp tới (H3).
-    nextInterviewAt: final ? null : item.nextInterviewAt,
+    nextInterview: final ? null : item.nextInterview,
     note: DONE_NOTE[to],
   };
 }
@@ -266,7 +305,8 @@ function ApplicationsPageContent() {
           ...item,
           status: handled.status,
           awaitingSchedule: handled.awaitingSchedule,
-          nextInterviewAt: handled.nextInterviewAt,
+          nextInterview: handled.nextInterview,
+          nextInterviewAt: handled.nextInterview?.scheduledAt ?? null,
           // Người dùng vừa đổi: không còn là lần đổi của hệ thống, cũng không còn chờ kết quả.
           changedBySystem: false,
           needsResult: false,
@@ -277,6 +317,7 @@ function ApplicationsPageContent() {
   const selectable = rows.filter((row) => !isFinalApplicationStatus(row.status));
   const selectedRows = selectable.filter((row) => view.selected.has(row.applicationId));
   const awaitingSelected = selectedRows.filter((row) => row.awaitingSchedule);
+  const rescheduleSelected = selectedRows.filter(canReschedule);
   // Nhóm đề xuất từ chối: mọi hồ sơ trên trang được chọn sẵn, bỏ chọn từng dòng được (F2).
   // Đặt state ngay trong lúc render (không qua effect), một lần mỗi tổ hợp.
   if (query.focus === "reject" && data && !list.isPlaceholderData && !view.frozen && !view.seeded) {
@@ -292,6 +333,7 @@ function ApplicationsPageContent() {
     REVIEWING: selectedRows.filter((row) => row.status === "PENDING").length,
     SHORTLISTED: selectedRows.filter((row) => row.status === "REVIEWING").length,
     SCHEDULE: awaitingSelected.length,
+    RESCHEDULE: rescheduleSelected.length,
     REJECTED: selectedRows.length,
   };
 
@@ -329,24 +371,62 @@ function ApplicationsPageContent() {
     void queryClient.invalidateQueries({ queryKey: [...EMPLOYER_DASHBOARD_KEY, "overview"] });
   }
 
-  const scheduling = useInterviewScheduling({
+  const { data: me } = useEmployerMe();
+  /** Hộp đổi lịch hàng loạt: lịch của các hồ sơ đã chọn, kèm số hồ sơ bị bỏ qua. */
+  const [batchRescheduling, setBatchRescheduling] = useState<{ items: EmployerInterview[]; skipped: number } | null>(null);
+
+  function afterInterviewChange(entries: [string, Handled][]) {
+    markHandled(viewKey, data?.items ?? [], entries);
+    void queryClient.invalidateQueries({ queryKey: COMPANY_APPLICATIONS_KEY });
+    refreshCounts();
+  }
+
+  /**
+   * Danh sách đang giữ tại chỗ (`frozen`) nên tải lại không đổi các dòng. Lấy bản mới
+   * từ server cho vài dòng có dữ liệu cũ, bỏ chọn chúng; dòng không còn trong trang thì giữ nguyên.
+   */
+  function refreshFrozenRows(applicationIds: string[]) {
+    const key = viewKey;
+    const ids = new Set(applicationIds);
+    const listKey = [...COMPANY_APPLICATIONS_KEY, query];
+    void queryClient
+      .invalidateQueries({ queryKey: listKey, exact: true })
+      .then(() => {
+        const fresh = queryClient.getQueryData<ApplicationsListPage>(listKey);
+        if (!fresh) return;
+        const byId = new Map(fresh.items.filter((item) => ids.has(item.applicationId)).map((item) => [item.applicationId, item]));
+        patchView(key, (current) => {
+          const selected = new Set(current.selected);
+          for (const id of ids) selected.delete(id);
+          const handled = { ...current.handled };
+          for (const id of byId.keys()) delete handled[id];
+          return {
+            ...current,
+            frozen: current.frozen?.map((item) => byId.get(item.applicationId) ?? item) ?? null,
+            handled,
+            selected,
+          };
+        });
+      })
+      .catch(() => undefined);
+  }
+
+  const interviews = useInterviewActions({
     notify: push,
-    onScheduled: (interviews: EmployerInterview[]) => {
-      markHandled(
-        viewKey,
-        data?.items ?? [],
-        interviews.map((interview) => [
-          interview.applicationId,
-          {
-            status: "INTERVIEWING",
-            awaitingSchedule: false,
-            nextInterviewAt: interview.scheduledAt,
-            note: `Đã đặt lịch ${formatVnDayMonth(interview.scheduledAt)} · ${formatVnTime(interview.scheduledAt)}`,
-          },
-        ]),
-      );
-      void queryClient.invalidateQueries({ queryKey: COMPANY_APPLICATIONS_KEY });
-      refreshCounts();
+    onChanged: (change: InterviewChange) => {
+      if (change.kind === "scheduled") {
+        afterInterviewChange(change.interviews.map((interview) => [interview.applicationId, handledInterview(interview, "đặt")]));
+      } else if (change.kind === "rescheduled") {
+        afterInterviewChange([[change.interview.applicationId, handledInterview(change.interview, "đổi")]]);
+      } else {
+        // Huỷ lịch: hồ sơ vẫn Mời phỏng vấn, quay lại nhóm chờ đặt lịch.
+        afterInterviewChange([
+          [
+            change.interview.applicationId,
+            { status: "INTERVIEWING", awaitingSchedule: true, nextInterview: null, note: "Đã huỷ lịch" },
+          ],
+        ]);
+      }
     },
   });
 
@@ -394,14 +474,20 @@ function ApplicationsPageContent() {
   }
 
   function rowAction(item: EmployerApplicationListItem, action: RowAction) {
-    if (action === "SCHEDULE") scheduling.start([toAwaiting(item)]);
+    if (action === "SCHEDULE") interviews.schedule([toAwaiting(item)]);
     else void changeOne(item, action);
   }
 
   function bulkAction(action: BulkAction) {
     if (action === "REVIEWING") void changeMany(selectedRows.filter((row) => row.status === "PENDING"), "REVIEWING");
     else if (action === "SHORTLISTED") void changeMany(selectedRows.filter((row) => row.status === "REVIEWING"), "SHORTLISTED");
-    else if (action === "SCHEDULE") scheduling.start(awaitingSelected.map(toAwaiting));
+    else if (action === "SCHEDULE") interviews.schedule(awaitingSelected.map(toAwaiting));
+    else if (action === "RESCHEDULE") {
+      setBatchRescheduling({
+        items: rescheduleSelected.flatMap((row) => rowInterview(row) ?? []),
+        skipped: selectedRows.length - rescheduleSelected.length,
+      });
+    }
     else setRejecting({ kind: "bulk", items: selectedRows });
   }
 
@@ -493,6 +579,10 @@ function ApplicationsPageContent() {
     onToggle: (checked) => toggle([item], checked),
     onAction: (action) => rowAction(item, action),
     onReject: () => setRejecting({ kind: "single", item }),
+    onReschedule: () => {
+      const interview = rowInterview(item);
+      if (interview) interviews.reschedule(interview);
+    },
   });
 
   let empty: { title: string; text?: string; action?: "new-job" | "clear" | "exit-focus" } | null = null;
@@ -529,6 +619,14 @@ function ApplicationsPageContent() {
   return (
     <div className={shell}>
       {header(`${formatNumber(allCount)} hồ sơ của ${formatNumber(data.jobCounts.length)} tin`)}
+
+      {query.jobPostId ? (
+        <JobContextBar
+          jobPostId={query.jobPostId}
+          count={data.jobCounts.find((job) => job.jobPostId === query.jobPostId)}
+          onClear={() => update({ job: null, page: null }, "push")}
+        />
+      ) : null}
 
       {strip.length > 0 ? (
         // Dải gợi ý (AD-25): dòng chữ có nút, không phải thẻ số. Chỉ hiện nhóm có hồ sơ.
@@ -767,7 +865,34 @@ function ApplicationsPageContent() {
         </section>
       </div>
 
-      {scheduling.dialogs}
+      {interviews.dialogs}
+      <BatchRescheduleDialog
+        items={batchRescheduling?.items ?? null}
+        skipped={batchRescheduling?.skipped ?? 0}
+        companyAddress={me?.company?.address}
+        onClose={() => setBatchRescheduling(null)}
+        onReload={() => {
+          setBatchRescheduling(null);
+          setViewState(emptyView(viewKey));
+          void queryClient.invalidateQueries({ queryKey: COMPANY_APPLICATIONS_KEY });
+        }}
+        onRescheduled={(items, changedCount) => {
+          // Bỏ lịch lỗi rồi thử lại: dòng của lịch lỗi đang hiện dữ liệu cũ (vd. lịch đã bị huỷ).
+          const changedIds = new Set(items.map((interview) => interview.applicationId));
+          const droppedIds = (batchRescheduling?.items ?? [])
+            .map((interview) => interview.applicationId)
+            .filter((id) => !changedIds.has(id));
+          setBatchRescheduling(null);
+          afterInterviewChange(items.map((interview) => [interview.applicationId, handledInterview(interview, "đổi")]));
+          if (droppedIds.length > 0) refreshFrozenRows(droppedIds);
+          push(
+            "success",
+            changedCount === items.length
+              ? `Đã đổi lịch ${changedCount} buổi phỏng vấn. Mỗi ứng viên nhận một thông báo lịch mới.`
+              : `Đã đổi lịch ${changedCount} buổi phỏng vấn. ${items.length - changedCount} buổi không khác lịch cũ nên giữ nguyên.`,
+          );
+        }}
+      />
       <ConfirmDialog
         isOpen={rejecting !== null}
         title={rejecting?.kind === "bulk" ? `Từ chối ${rejectCount} hồ sơ?` : "Từ chối hồ sơ này?"}

@@ -12,6 +12,9 @@ import type {
   AwaitingScheduleApplication,
   AwaitingSchedulePage,
   AwaitingScheduleSort,
+  BatchRescheduleInterviewsFailure,
+  BatchRescheduleInterviewsRequest,
+  BatchRescheduleInterviewsResponse,
   BatchScheduleInterviewsFailure,
   BatchScheduleInterviewsRequest,
   BatchScheduleInterviewsResponse,
@@ -236,5 +239,29 @@ export function useBatchScheduleInterviews() {
 export function batchFailuresOf(error: unknown): BatchScheduleInterviewsFailure["failures"] | null {
   if (!(error instanceof ApiError) || error.status !== 409) return null;
   const data = error.data as Partial<BatchScheduleInterviewsFailure> | undefined;
+  return Array.isArray(data?.failures) ? data.failures : null;
+}
+
+/** Đổi lịch hàng loạt: một transaction, mỗi ứng viên một thông báo "lịch đã đổi". */
+export function useBatchRescheduleInterviews() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: BatchRescheduleInterviewsRequest) =>
+      apiFetch<BatchRescheduleInterviewsResponse>("employer", "/employer/interviews/batch-reschedule", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    onSuccess: (result) =>
+      markStale(
+        queryClient,
+        result.items.map((interview) => interview.applicationId),
+      ),
+  });
+}
+
+/** Lỗi 409 của lô đổi lịch có `failures`: không lịch nào bị đổi. 409 không kèm `failures` là bị đổi chen vào. */
+export function batchRescheduleFailuresOf(error: unknown): BatchRescheduleInterviewsFailure["failures"] | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const data = error.data as Partial<BatchRescheduleInterviewsFailure> | undefined;
   return Array.isArray(data?.failures) ? data.failures : null;
 }

@@ -469,6 +469,34 @@ export interface MergeSkillRequest {
   targetSkillId: string;
 }
 
+/** Thứ tự danh sách `GET /admin/skills`. `suggestion`: theo tên kỹ năng gợi ý gộp, mục không có gợi ý xếp cuối. */
+export type AdminSkillSort = "newest" | "oldest" | "name_asc" | "name_desc" | "suggestion";
+
+/** Lọc kỹ năng chờ duyệt: `suspected` = có gợi ý trùng (`pendingMatchSkill`), `new` = không có. */
+export type AdminSkillMatchFilter = "suspected" | "new";
+
+/** `GET /admin/skills`: phân trang bằng số, 10 mục mỗi trang. */
+export interface AdminSkillListResponse extends PaginatedResponse<AdminSkillDto> {
+  total: number;
+  /** Chỉ có khi lọc `status=PENDING`: số mục chờ duyệt theo từng loại, để hiện trên nút lọc. */
+  counts?: { suspected: number; new: number };
+}
+
+/** `POST /admin/skills/bulk-approve` và `bulk-reject`: 1–10 id. */
+export interface BulkSkillIdsRequest {
+  ids: string[];
+}
+
+/** `POST /admin/skills/bulk-merge`: 1–10 cặp; mỗi nguồn có đích riêng, gộp chung một đích khi mọi `targetId` giống nhau. */
+export interface BulkMergeSkillsRequest {
+  items: { sourceId: string; targetId: string }[];
+}
+
+/** Số kỹ năng đã xử lý trong một lượt hàng loạt. */
+export interface BulkSkillResult {
+  count: number;
+}
+
 /**
  * Kỹ năng gắn trên tin tuyển dụng. API công khai chỉ trả skill APPROVED; API của
  * chính Employer trả cả PENDING để form sửa tin không làm mất kỹ năng họ vừa đề xuất.
@@ -2022,10 +2050,50 @@ export interface CandidateApplicationSummary extends Application {
   cv: CvRecord;
 }
 
+/**
+ * Ứng viên trong chi tiết hồ sơ của nhà tuyển dụng. Chỉ trường của hồ sơ ứng viên;
+ * tài khoản chỉ có `id` và `email` (không trả mật khẩu, Google id hay cài đặt).
+ * Có số điện thoại vì ứng viên đã nộp hồ sơ cho công ty (AD-15 chỉ áp khi chưa nộp).
+ */
+export interface EmployerApplicationCandidate {
+  id: string;
+  fullName: string | null;
+  headline: string | null;
+  bio: string | null;
+  phone: string | null;
+  avatarUrl: string | null;
+  city: { id: string; name: string } | null;
+  user: { id: string; email: string };
+  /** Mới nhất trước: đang học, rồi năm kết thúc lớn nhất. */
+  educations: Array<{
+    id: string;
+    universityName: string | null;
+    majorName: string | null;
+    degree: string | null;
+    startYear: number | null;
+    endYear: number | null;
+    isCurrent: boolean;
+  }>;
+  /** Số năm kinh nghiệm nhiều nhất trước. */
+  skills: Array<{ skillId: string; name: string; yearsOfExperience: number }>;
+  /** Mới nhất trước: đang làm, rồi ngày bắt đầu muộn nhất. */
+  workExperiences: Array<{
+    id: string;
+    company: string;
+    position: string;
+    startDate: string | null;
+    endDate: string | null;
+    isCurrent: boolean;
+  }>;
+  projects: Array<{ id: string; name: string }>;
+  certificates: Array<{ id: string; name: string; issuer: string | null }>;
+  awards: Array<{ id: string; name: string }>;
+}
+
 export interface EmployerApplicationDetail extends Application {
   jobPost: JobPost;
   cv: CvRecord;
-  candidate: any;
+  candidate: EmployerApplicationCandidate;
   invitation: ApplicationInvitationInfo | null;
 }
 
@@ -2085,8 +2153,10 @@ export interface EmployerApplicationListItem {
   awaitingSchedule: boolean;
   /** AD-28 — đơn đến từ lời mời. */
   invitation: ApplicationInvitationInfo | null;
-  /** Lịch SCHEDULED gần nhất còn ở tương lai, nếu có. */
+  /** Lịch SCHEDULED gần nhất còn ở tương lai, nếu có. Bằng `nextInterview?.scheduledAt`. */
   nextInterviewAt: string | null;
+  /** Lịch đó, đủ trường để mở hộp "Đổi lịch" ngay trên dòng. */
+  nextInterview: ApplicationInterview | null;
   /** Buổi phỏng vấn (SCHEDULED) gần nhất đã diễn ra, nếu có — cho "phỏng vấn N ngày trước". */
   lastInterviewAt: string | null;
   skillMatch: ApplicationSkillMatch;
@@ -2747,6 +2817,44 @@ export interface BatchScheduleInterviewsFailure {
 /** Phản hồi 201: lịch vừa tạo, đúng thứ tự `applicationIds`. */
 export interface BatchScheduleInterviewsResponse {
   items: EmployerInterview[];
+}
+
+/**
+ * POST /employer/interviews/batch-reschedule — đổi giờ nhiều lịch sắp tới trong một lần,
+ * tất cả hoặc không. Thứ tự `interviewIds` là thứ tự xếp giờ. Không gửi `mode`/`location`
+ * thì mỗi lịch giữ hình thức và địa điểm cũ (hai trường đi cùng nhau); không gửi `note`
+ * thì giữ ghi chú cũ. Mỗi lịch đổi giờ gửi một INTERVIEW_RESCHEDULED.
+ */
+export interface BatchRescheduleInterviewsRequest {
+  interviewIds: string[];
+  arrangement: InterviewBatchArrangement;
+  startAt: string;
+  durationMinutes?: number;
+  /** Chỉ dùng với SEQUENTIAL, 0–120, mặc định 0. */
+  gapMinutes?: number;
+  mode?: InterviewMode;
+  location?: string;
+  note?: string | null;
+}
+
+/**
+ * - `NOT_FOUND`: không có hoặc của công ty khác;
+ * - `CANCELLED`: lịch đã huỷ;
+ * - `ALREADY_TAKEN_PLACE`: lịch đã tới giờ;
+ * - `APPLICATION_CLOSED`: hồ sơ không còn ở bước Mời phỏng vấn.
+ */
+export type BatchRescheduleFailureReason = "NOT_FOUND" | "CANCELLED" | "ALREADY_TAKEN_PLACE" | "APPLICATION_CLOSED";
+
+/** Nằm trong `data` của phản hồi 409 khi lô có lịch không đổi được (không lịch nào bị đổi). */
+export interface BatchRescheduleInterviewsFailure {
+  failures: Array<{ interviewId: string; reason: BatchRescheduleFailureReason }>;
+}
+
+/** Phản hồi 200: mọi lịch của lô sau khi đổi, đúng thứ tự `interviewIds`. */
+export interface BatchRescheduleInterviewsResponse {
+  items: EmployerInterview[];
+  /** Số lịch thực sự đổi (lịch không khác gì thì không đổi, không gửi thông báo). */
+  changedCount: number;
 }
 
 /** GET /admin/activity?actor= — `admin` chỉ lấy thao tác của Admin, `all` (mặc định) lấy mọi dòng. */

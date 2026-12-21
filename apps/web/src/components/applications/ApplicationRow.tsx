@@ -129,6 +129,8 @@ export interface ApplicationRowProps {
   onToggle: (checked: boolean) => void;
   onAction: (action: RowAction) => void;
   onReject: () => void;
+  /** Mở hộp đổi lịch của `item.nextInterview`. */
+  onReschedule: () => void;
 }
 
 function RowSelect({ item, selected, locked, onToggle }: ApplicationRowProps) {
@@ -194,10 +196,14 @@ function Status({
   item,
   note,
   focus,
+  disabled,
+  onReschedule,
 }: {
   item: EmployerApplicationListItem;
   note?: string | undefined;
   focus: EmployerApplicationsFocus | null;
+  disabled: boolean;
+  onReschedule: () => void;
 }) {
   const status = APPLICATION_STATUS_LABEL[item.status];
   return (
@@ -218,13 +224,28 @@ function Status({
           Phỏng vấn {formatWaited(item.lastInterviewAt)} trước
         </span>
       ) : item.nextInterviewAt ? (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-text-muted">
-          <Icon name="calendar" size={14} />
-          Phỏng vấn{" "}
-          <span className="font-num tabular-nums">
-            {formatVnDayMonth(item.nextInterviewAt)} · {formatVnTime(item.nextInterviewAt)}
+        <>
+          <span className="inline-flex items-center gap-1 whitespace-nowrap text-text-muted">
+            <Icon name="calendar" size={14} />
+            Phỏng vấn{" "}
+            <span className="font-num tabular-nums">
+              {formatVnDayMonth(item.nextInterviewAt)} · {formatVnTime(item.nextInterviewAt)}
+            </span>
           </span>
-        </span>
+          {/* Server chỉ đổi lịch của hồ sơ đang Mời phỏng vấn. */}
+          {item.nextInterview && item.status === "INTERVIEWING" ? (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onReschedule}
+              aria-label={`Đổi lịch phỏng vấn của ${candidateName(item)}`}
+              className="-my-1 inline-flex min-h-8 cursor-pointer items-center gap-1 rounded text-[13px] font-semibold text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Icon name="calendar-clock" size={14} />
+              Đổi lịch
+            </button>
+          ) : null}
+        </>
       ) : item.status === "INTERVIEWING" && item.awaitingSchedule ? (
         <TaskBadge tone="warning">Cần đặt lại lịch</TaskBadge>
       ) : null}
@@ -274,7 +295,10 @@ function Actions({ item, busy, locked, focus, onAction, onReject }: ApplicationR
 
 /** Một hồ sơ trong bảng (≥ 768px). */
 export function ApplicationTableRow(props: ApplicationRowProps) {
-  const { item, note, showJob, highlightWait, selected, focus } = props;
+  const { item, note, showJob, highlightWait, selected, focus, busy, locked, onReschedule } = props;
+  const statusBlock = (
+    <Status item={item} note={note} focus={focus} disabled={busy !== null || locked} onReschedule={onReschedule} />
+  );
   return (
     <tr className={`border-b border-border-subtle align-top last:border-0 ${selected ? "bg-brand-50" : ""}`}>
       <td className="w-12 py-3 pr-0 pl-3">
@@ -289,7 +313,7 @@ export function ApplicationTableRow(props: ApplicationRowProps) {
         </td>
       ) : null}
       <td className="py-3 pr-3">
-        <Status item={item} note={note} focus={focus} />
+        {statusBlock}
       </td>
       <td className="py-3 pr-3">
         <Applied item={item} highlightWait={highlightWait} />
@@ -311,7 +335,10 @@ export function ApplicationTableRow(props: ApplicationRowProps) {
 
 /** Một hồ sơ dạng thẻ (< 768px): ô chọn ở góc, nút ở dòng cuối. */
 export function ApplicationCard(props: ApplicationRowProps) {
-  const { item, note, showJob, highlightWait, selected, focus } = props;
+  const { item, note, showJob, highlightWait, selected, focus, busy, locked, onReschedule } = props;
+  const statusBlock = (
+    <Status item={item} note={note} focus={focus} disabled={busy !== null || locked} onReschedule={onReschedule} />
+  );
   return (
     <li
       className={`flex flex-col gap-2 rounded-lg border p-3 ${
@@ -335,7 +362,7 @@ export function ApplicationCard(props: ApplicationRowProps) {
         ) : null}
         <Applied item={item} highlightWait={highlightWait} />
       </p>
-      <Status item={item} note={note} focus={focus} />
+      {statusBlock}
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <MatchScoreText score={item.matchScore} />
         <SkillMatchText match={item.skillMatch} />

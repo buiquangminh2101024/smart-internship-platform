@@ -1,4 +1,4 @@
-import { Prisma, type ApplicationStatus, type JobPostStatus, type OutreachInvitationSource } from "@prisma/client";
+import { Prisma, type ApplicationStatus, type InterviewMode, type JobPostStatus, type OutreachInvitationSource } from "@prisma/client";
 import type { PrismaClient } from "@prisma/client";
 import type { EmployerApplicationsFocus, EmployerApplicationsSort } from "@sip/shared-types";
 import { NOW_UTC } from "../candidate-outreach/candidate-outreach.repository";
@@ -29,7 +29,15 @@ export interface CompanyApplicationRow {
   jobPostTitle: string;
   jobPostStatus: JobPostStatus;
   awaitingSchedule: boolean;
+  /** Lịch SCHEDULED sớm nhất còn ở tương lai; mọi cột `nextInterview*` null khi không có. */
+  nextInterviewId: string | null;
   nextInterviewAt: Date | null;
+  nextInterviewDurationMinutes: number | null;
+  nextInterviewMode: InterviewMode | null;
+  nextInterviewLocation: string | null;
+  nextInterviewNote: string | null;
+  nextInterviewCreatedById: string | null;
+  nextInterviewCreatedAt: Date | null;
   lastInterviewAt: Date | null;
   requiredMatched: number;
   requiredTotal: number;
@@ -185,24 +193,54 @@ export type ApplicationWithCandidateRelations = Prisma.ApplicationGetPayload<{
   };
 }>;
 
+/**
+ * Ứng viên trong chi tiết hồ sơ của NTD (Q1, employer-application-pages): chỉ trường của
+ * hồ sơ, tài khoản chỉ `id` và `email`. Không dùng `include` cho `candidate`/`user` vì
+ * như thế trả cả `passwordHash`, `googleId` và cài đặt của ứng viên.
+ */
+export const EMPLOYER_CANDIDATE_SELECT = {
+  id: true,
+  fullName: true,
+  headline: true,
+  bio: true,
+  phone: true,
+  avatarUrl: true,
+  city: { select: { id: true, name: true } },
+  user: { select: { id: true, email: true } },
+  educations: {
+    select: {
+      id: true,
+      degree: true,
+      startYear: true,
+      endYear: true,
+      isCurrent: true,
+      university: { select: { name: true } },
+      major: { select: { name: true } },
+    },
+    orderBy: [{ isCurrent: "desc" }, { endYear: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+  },
+  skills: {
+    select: { skillId: true, yearsOfExperience: true, skill: { select: { name: true } } },
+    orderBy: [{ yearsOfExperience: "desc" }, { skillId: "asc" }],
+  },
+  workExperiences: {
+    select: { id: true, company: true, position: true, startDate: true, endDate: true, isCurrent: true },
+    orderBy: [{ isCurrent: "desc" }, { startDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+  },
+  projects: { select: { id: true, name: true }, orderBy: { createdAt: "desc" } },
+  certificates: { select: { id: true, name: true, issuer: true }, orderBy: { createdAt: "desc" } },
+  awards: { select: { id: true, name: true }, orderBy: { createdAt: "desc" } },
+} satisfies Prisma.CandidateSelect;
+
+const EMPLOYER_APPLICATION_INCLUDE = {
+  jobPost: { include: jobPostInclude },
+  cv: true,
+  candidate: { select: EMPLOYER_CANDIDATE_SELECT },
+  invitation: { select: { id: true, source: true } },
+} satisfies Prisma.ApplicationInclude;
+
 export type ApplicationWithEmployerRelations = Prisma.ApplicationGetPayload<{
-  include: {
-    jobPost: { include: typeof jobPostInclude };
-    cv: true;
-    candidate: {
-      include: {
-        user: true;
-        city: true;
-        educations: { include: { university: true; major: true } };
-        skills: { include: { skill: true } };
-        workExperiences: true;
-        projects: true;
-        certificates: true;
-        awards: true;
-      };
-    };
-    invitation: { select: { id: true; source: true } };
-  };
+  include: typeof EMPLOYER_APPLICATION_INCLUDE;
 }>;
 
 export class ApplicationsRepository {
@@ -271,23 +309,7 @@ export class ApplicationsRepository {
         jobPost: { companyId },
         ...(status ? { status } : {}),
       },
-      include: {
-        jobPost: { include: jobPostInclude },
-        cv: true,
-        candidate: {
-          include: {
-            user: true,
-            city: true,
-            educations: { include: { university: true, major: true } },
-            skills: { include: { skill: true } },
-            workExperiences: true,
-            projects: true,
-            certificates: true,
-            awards: true,
-          },
-        },
-        invitation: { select: { id: true, source: true } },
-      },
+      include: EMPLOYER_APPLICATION_INCLUDE,
       orderBy: { createdAt: "desc" },
     });
   }
@@ -298,23 +320,7 @@ export class ApplicationsRepository {
         id,
         jobPost: { companyId },
       },
-      include: {
-        jobPost: { include: jobPostInclude },
-        cv: true,
-        candidate: {
-          include: {
-            user: true,
-            city: true,
-            educations: { include: { university: true, major: true } },
-            skills: { include: { skill: true } },
-            workExperiences: true,
-            projects: true,
-            certificates: true,
-            awards: true,
-          },
-        },
-        invitation: { select: { id: true, source: true } },
-      },
+      include: EMPLOYER_APPLICATION_INCLUDE,
     });
   }
 
@@ -345,8 +351,10 @@ export class ApplicationsRepository {
              ${REPRESENTATIVE_UNIVERSITY} AS "universityName",
              j."id" AS "jobPostId", j."title" AS "jobPostTitle", j."status"::text AS "jobPostStatus",
              ${AWAITING_SCHEDULE} AS "awaitingSchedule",
-             (SELECT MIN(i."scheduledAt") FROM interviews i
-              WHERE i."applicationId" = a."id" AND i."status" = 'SCHEDULED' AND i."scheduledAt" > NOW()) AS "nextInterviewAt",
+             ni."id" AS "nextInterviewId", ni."scheduledAt" AS "nextInterviewAt",
+             ni."durationMinutes" AS "nextInterviewDurationMinutes", ni."mode"::text AS "nextInterviewMode",
+             ni."location" AS "nextInterviewLocation", ni."note" AS "nextInterviewNote",
+             ni."createdById" AS "nextInterviewCreatedById", ni."createdAt" AS "nextInterviewCreatedAt",
              ${LAST_INTERVIEW_AT} AS "lastInterviewAt",
              sm."requiredMatched", sm."requiredTotal", sm."optionalMatched", sm."optionalTotal",
              ms."score" AS "matchScore",
@@ -368,6 +376,13 @@ export class ApplicationsRepository {
         LEFT JOIN candidate_skills cs ON cs."skillId" = s."skillId" AND cs."candidateId" = a."candidateId"
         WHERE s."jobPostId" = a."jobPostId"
       ) sm ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT i."id", i."scheduledAt", i."durationMinutes", i."mode", i."location", i."note", i."createdById", i."createdAt"
+        FROM interviews i
+        WHERE i."applicationId" = a."id" AND i."status" = 'SCHEDULED' AND i."scheduledAt" > NOW()
+        ORDER BY i."scheduledAt" ASC, i."id" ASC
+        LIMIT 1
+      ) ni ON TRUE
       WHERE ${companyWhere(companyId, filter)} ${statusFilter} ${focusFilter}
       ORDER BY ${ORDER_BY[options.sort]}
       LIMIT ${options.limit} OFFSET ${options.offset}

@@ -1,10 +1,43 @@
 import type { CatalogAliasSource, CatalogEntryStatus, Prisma, PrismaClient, Skill } from "@prisma/client";
+import type { AdminSkillMatchFilter, AdminSkillSort } from "@sip/shared-types";
 import type { SkillAliasRepository } from "./skill-alias.repository";
 import { planSkillMerge } from "./skill-merge-plan";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
-const PAGE_SIZE = 20;
+/** Cỡ trang của `GET /admin/skills`, cũng là số mục tối đa mỗi lượt hàng loạt (`ADMIN_SKILL_BULK_MAX`). */
+export const ADMIN_SKILL_PAGE_SIZE = 10;
+
+// Gộp 10 kỹ năng (mỗi mục vài truy vấn chuyển liên kết) có thể vượt 5 giây mặc định
+// của transaction tương tác trên Neon. Cùng mức với match-score.repository.ts.
+const BULK_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const;
+
+// Mọi kiểu sắp xếp đều hoà theo id để trang không trùng / sót mục khi tên hoặc ngày trùng.
+const ADMIN_SKILL_ORDER: Record<AdminSkillSort, Prisma.SkillOrderByWithRelationInput[]> = {
+  newest: [{ createdAt: "desc" }, { id: "desc" }],
+  oldest: [{ createdAt: "asc" }, { id: "asc" }],
+  name_asc: [{ name: "asc" }, { id: "asc" }],
+  name_desc: [{ name: "desc" }, { id: "desc" }],
+  // Các mục cùng gợi ý gộp nằm liền nhau. Mục không có gợi ý xếp cuối: Postgres đặt NULL
+  // sau cùng khi ASC.
+  suggestion: [{ pendingMatchSkill: { name: "asc" } }, { name: "asc" }, { id: "asc" }],
+};
+
+export interface AdminSkillListFilter {
+  status?: CatalogEntryStatus;
+  match?: AdminSkillMatchFilter;
+}
+
+/**
+ * Lượt hàng loạt bị huỷ vì có mục không còn ở trạng thái cần (admin khác hoặc cron LLM
+ * vừa xử lý). Transaction đã rollback, không mục nào đổi. Service đổi thành 409 kèm tên.
+ */
+export class SkillsChangedError extends Error {
+  constructor(readonly skillIds: string[]) {
+    super(`Skills changed during bulk action: ${skillIds.join(", ")}`);
+    this.name = "SkillsChangedError";
+  }
+}
 
 const adminSkillSelect = {
   id: true,
@@ -91,22 +124,35 @@ export class SkillsRepository {
     await db.skill.update({ where: { id: skillId }, data: { pendingMatchSkillId: null } });
   }
 
-  async listForAdmin(
-    status: CatalogEntryStatus | undefined,
-    cursor: string | undefined,
-  ): Promise<{ items: AdminSkillRow[]; hasMore: boolean; nextCursor?: string }> {
-    const rows = await this.prisma.skill.findMany({
-      where: status ? { status } : {},
-      select: adminSkillSelect,
-      orderBy: { createdAt: "desc" },
-      take: PAGE_SIZE + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-    });
+  findManyByIds(ids: string[]): Promise<Skill[]> {
+    return this.prisma.skill.findMany({ where: { id: { in: ids } } });
+  }
 
-    const hasMore = rows.length > PAGE_SIZE;
-    const items = hasMore ? rows.slice(0, PAGE_SIZE) : rows;
-    const nextCursor = hasMore ? items[items.length - 1]?.id : undefined;
-    return { items, hasMore, ...(nextCursor ? { nextCursor } : {}) };
+  async listForAdminPage(
+    filter: AdminSkillListFilter,
+    sort: AdminSkillSort,
+    page: number,
+  ): Promise<{ items: AdminSkillRow[]; total: number }> {
+    const where = adminListWhere(filter);
+    const [items, total] = await Promise.all([
+      this.prisma.skill.findMany({
+        where,
+        select: adminSkillSelect,
+        orderBy: ADMIN_SKILL_ORDER[sort],
+        skip: (page - 1) * ADMIN_SKILL_PAGE_SIZE,
+        take: ADMIN_SKILL_PAGE_SIZE,
+      }),
+      this.prisma.skill.count({ where }),
+    ]);
+    return { items, total };
+  }
+
+  async countPendingByMatch(): Promise<{ suspected: number; new: number }> {
+    const [suspected, fresh] = await Promise.all([
+      this.prisma.skill.count({ where: adminListWhere({ status: "PENDING", match: "suspected" }) }),
+      this.prisma.skill.count({ where: adminListWhere({ status: "PENDING", match: "new" }) }),
+    ]);
+    return { suspected, new: fresh };
   }
 
   approve(id: string): Promise<Skill> {
@@ -121,10 +167,7 @@ export class SkillsRepository {
    * xoá theo — chấp nhận mất liên kết, vì skill này bị kết luận là không hợp lệ.
    */
   async reject(id: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      await this.detachPendingMatchReferences(id, tx);
-      await tx.skill.delete({ where: { id } });
-    });
+    await this.prisma.$transaction((tx) => this.rejectInTx([id], tx));
   }
 
   /**
@@ -136,19 +179,73 @@ export class SkillsRepository {
    */
   async merge(sourceId: string, targetId: string, aliasSource: CatalogAliasSource): Promise<void> {
     if (sourceId === targetId) return;
+    await this.prisma.$transaction((tx) => this.mergeInTx(sourceId, targetId, aliasSource, tx));
+  }
 
+  // ─── Hàng loạt (docs/06-backend/admin-skill-bulk/PLAN.md, B4) ────────────
+  // Một transaction cho cả lượt. Bước đầu kiểm lại trạng thái ngay trong transaction:
+  // có mục đổi thì ném SkillsChangedError, rollback, không mục nào đổi.
+
+  async approveMany(ids: string[]): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      const source = await tx.skill.findUnique({ where: { id: sourceId }, select: { name: true } });
-      if (!source) return;
+      await this.assertStatus(ids, "PENDING", tx);
+      await tx.skill.updateMany({
+        where: { id: { in: ids } },
+        data: { status: "APPROVED", pendingMatchSkillId: null },
+      });
+    }, BULK_TRANSACTION_OPTIONS);
+  }
 
-      // Ghi liên kết mới TRƯỚC khi xoá skill nguồn (xoá sẽ cascade mất liên kết cũ).
-      await this.moveLinks(sourceId, targetId, tx);
-      // Alias đang trỏ vào nguồn cũng bị cascade xoá theo nếu không chuyển trước.
-      await tx.skillAlias.updateMany({ where: { skillId: sourceId }, data: { skillId: targetId } });
-      await this.skillAliasRepository.upsert(source.name, targetId, aliasSource, tx);
-      await this.detachPendingMatchReferences(sourceId, tx);
-      await tx.skill.delete({ where: { id: sourceId } });
-    });
+  async rejectMany(ids: string[]): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.assertStatus(ids, "PENDING", tx);
+      await this.rejectInTx(ids, tx);
+    }, BULK_TRANSACTION_OPTIONS);
+  }
+
+  /** Nguồn phải PENDING, đích phải APPROVED, kiểm trong cùng transaction với việc gộp. */
+  async mergeMany(items: Array<{ sourceId: string; targetId: string }>, aliasSource: CatalogAliasSource): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.assertStatus(
+        items.map((item) => item.sourceId),
+        "PENDING",
+        tx,
+      );
+      await this.assertStatus([...new Set(items.map((item) => item.targetId))], "APPROVED", tx);
+      for (const { sourceId, targetId } of items) {
+        await this.mergeInTx(sourceId, targetId, aliasSource, tx);
+      }
+    }, BULK_TRANSACTION_OPTIONS);
+  }
+
+  private async assertStatus(ids: string[], status: CatalogEntryStatus, tx: Prisma.TransactionClient): Promise<void> {
+    const rows = await tx.skill.findMany({ where: { id: { in: ids }, status }, select: { id: true } });
+    if (rows.length === ids.length) return;
+    const found = new Set(rows.map((row) => row.id));
+    throw new SkillsChangedError(ids.filter((id) => !found.has(id)));
+  }
+
+  private async rejectInTx(ids: string[], tx: Prisma.TransactionClient): Promise<void> {
+    await this.detachPendingMatchReferences(ids, tx);
+    await tx.skill.deleteMany({ where: { id: { in: ids } } });
+  }
+
+  private async mergeInTx(
+    sourceId: string,
+    targetId: string,
+    aliasSource: CatalogAliasSource,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    const source = await tx.skill.findUnique({ where: { id: sourceId }, select: { name: true } });
+    if (!source) return;
+
+    // Ghi liên kết mới TRƯỚC khi xoá skill nguồn (xoá sẽ cascade mất liên kết cũ).
+    await this.moveLinks(sourceId, targetId, tx);
+    // Alias đang trỏ vào nguồn cũng bị cascade xoá theo nếu không chuyển trước.
+    await tx.skillAlias.updateMany({ where: { skillId: sourceId }, data: { skillId: targetId } });
+    await this.skillAliasRepository.upsert(source.name, targetId, aliasSource, tx);
+    await this.detachPendingMatchReferences([sourceId], tx);
+    await tx.skill.delete({ where: { id: sourceId } });
   }
 
   private async moveLinks(sourceId: string, targetId: string, tx: Prisma.TransactionClient): Promise<void> {
@@ -201,7 +298,15 @@ export class SkillsRepository {
    * skill khác), nên phải gỡ tham chiếu trước khi xoá, nếu không Postgres chặn
    * vì ràng buộc khoá ngoại.
    */
-  private async detachPendingMatchReferences(skillId: string, db: Db): Promise<void> {
-    await db.skill.updateMany({ where: { pendingMatchSkillId: skillId }, data: { pendingMatchSkillId: null } });
+  private async detachPendingMatchReferences(skillIds: string[], db: Db): Promise<void> {
+    await db.skill.updateMany({ where: { pendingMatchSkillId: { in: skillIds } }, data: { pendingMatchSkillId: null } });
   }
+}
+
+function adminListWhere(filter: AdminSkillListFilter): Prisma.SkillWhereInput {
+  return {
+    ...(filter.status ? { status: filter.status } : {}),
+    ...(filter.match === "suspected" ? { pendingMatchSkillId: { not: null } } : {}),
+    ...(filter.match === "new" ? { pendingMatchSkillId: null } : {}),
+  };
 }

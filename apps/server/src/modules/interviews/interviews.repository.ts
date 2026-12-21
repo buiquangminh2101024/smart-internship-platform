@@ -116,6 +116,11 @@ export class InterviewsRepository {
     return db.interview.findFirst({ where: { id, application: { jobPost: { companyId } } }, include: interviewInclude });
   }
 
+  /** Lịch trong `ids` thuộc công ty; id không thuộc công ty thì không có trong kết quả. */
+  findManyByIdsForCompany(ids: string[], companyId: string, db: Db = this.prisma): Promise<InterviewWithRelations[]> {
+    return db.interview.findMany({ where: { id: { in: ids }, application: { jobPost: { companyId } } }, include: interviewInclude });
+  }
+
   findById(id: string, db: Db = this.prisma): Promise<InterviewWithRelations | null> {
     return db.interview.findUnique({ where: { id }, include: interviewInclude });
   }

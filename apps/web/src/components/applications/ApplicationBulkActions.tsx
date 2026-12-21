@@ -3,7 +3,7 @@
 import { Icon } from "@/components/ui/Icon";
 import { BATCH_MAX } from "@/lib/interview-format";
 
-export type BulkAction = "REVIEWING" | "SHORTLISTED" | "SCHEDULE" | "REJECTED";
+export type BulkAction = "REVIEWING" | "SHORTLISTED" | "SCHEDULE" | "RESCHEDULE" | "REJECTED";
 
 /** Số hồ sơ đã chọn mà mỗi thao tác sẽ tác động (D5). */
 export type BulkCounts = Record<BulkAction, number>;
@@ -17,6 +17,12 @@ const BUTTONS: { action: BulkAction; label: string; icon: string; noneReason: st
     noneReason: "Không có hồ sơ Đang xem xét nào được chọn",
   },
   { action: "SCHEDULE", label: "Đặt lịch", icon: "calendar-plus", noneReason: "Không có hồ sơ chờ đặt lịch nào được chọn" },
+  {
+    action: "RESCHEDULE",
+    label: "Đổi lịch",
+    icon: "calendar-clock",
+    noneReason: "Không có hồ sơ nào có lịch sắp tới được chọn",
+  },
   { action: "REJECTED", label: "Từ chối", icon: "x", noneReason: "Không có hồ sơ nào còn từ chối được" },
 ];
 
@@ -39,13 +45,14 @@ export function ApplicationBulkActions({
   only?: BulkAction[] | undefined;
 }) {
   const buttons = only ? only.flatMap((action) => BUTTONS.filter((button) => button.action === action)) : BUTTONS;
-  const scheduleOver = counts.SCHEDULE > BATCH_MAX;
+  const isOver = (action: BulkAction) => (action === "SCHEDULE" || action === "RESCHEDULE") && counts[action] > BATCH_MAX;
+  const scheduleOver = buttons.some((button) => isOver(button.action));
   return (
     <>
       {scheduleOver ? (
         <span className="flex items-center gap-1.5 text-[13px] text-brand-200">
           <Icon name="info" size={14} />
-          Tối đa {BATCH_MAX} ứng viên mỗi lần đặt lịch
+          Tối đa {BATCH_MAX} ứng viên mỗi lần đặt hoặc đổi lịch
         </span>
       ) : null}
       <div className="flex flex-wrap gap-2 max-[480px]:basis-full">
@@ -54,7 +61,7 @@ export function ApplicationBulkActions({
           const reason =
             count === 0
               ? noneReason
-              : action === "SCHEDULE" && scheduleOver
+              : isOver(action)
                 ? `Tối đa ${BATCH_MAX} ứng viên mỗi lần`
                 : undefined;
           const blocked = reason !== undefined || busy !== null;

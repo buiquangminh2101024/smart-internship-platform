@@ -1,10 +1,11 @@
-import type { CatalogEntryStatus, Prisma, Skill } from "@prisma/client";
-import type { AdminSkillDto, PaginatedResponse, SuggestSkillResponse } from "@sip/shared-types";
+import type { Prisma, Skill } from "@prisma/client";
+import type { AdminSkillDto, AdminSkillListResponse, BulkSkillResult, SuggestSkillResponse } from "@sip/shared-types";
 import { AppError } from "../../shared/errors/AppError";
 import type { AuditLogService } from "../audit-log/audit-log.service";
 import type { CandidateRescoreMarker } from "../live-rescore/candidate-rescore-marker";
 import type { SkillDedupeService } from "./skill-dedupe.service";
-import type { AdminSkillRow, SkillsRepository } from "./skills.repository";
+import type { AdminSkillListQuery } from "./skills.dto";
+import { ADMIN_SKILL_PAGE_SIZE, SkillsChangedError, type AdminSkillRow, type SkillsRepository } from "./skills.repository";
 
 export class SkillsService {
   private readonly skillsRepository: SkillsRepository;
@@ -37,15 +38,17 @@ export class SkillsService {
 
   // ─── Admin ───────────────────────────────────────────────────────────────
 
-  async listForAdmin(
-    status: CatalogEntryStatus | undefined,
-    cursor: string | undefined,
-  ): Promise<PaginatedResponse<AdminSkillDto>> {
-    const page = await this.skillsRepository.listForAdmin(status, cursor);
+  async listForAdmin(query: AdminSkillListQuery): Promise<AdminSkillListResponse> {
+    const filter = { ...(query.status ? { status: query.status } : {}), ...(query.match ? { match: query.match } : {}) };
+    const [page, counts] = await Promise.all([
+      this.skillsRepository.listForAdminPage(filter, query.sort, query.page),
+      query.status === "PENDING" ? this.skillsRepository.countPendingByMatch() : Promise.resolve(undefined),
+    ]);
     return {
       items: page.items.map(toAdminSkillDto),
-      hasMore: page.hasMore,
-      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+      hasMore: query.page * ADMIN_SKILL_PAGE_SIZE < page.total,
+      total: page.total,
+      ...(counts ? { counts } : {}),
     };
   }
 
@@ -97,6 +100,92 @@ export class SkillsService {
     });
   }
 
+  // ─── Hàng loạt (docs/06-backend/admin-skill-bulk/PLAN.md) ────────────────
+  // Kiểm trước ngoài transaction để có thông báo kèm tên; repository kiểm lại trong
+  // transaction (B4) phòng admin khác hoặc cron LLM xử lý mục đó giữa hai lần đọc.
+
+  async bulkApprove(actorId: string, ids: string[]): Promise<BulkSkillResult> {
+    const skills = await this.requireAllPending(ids);
+    await this.runBulk(skills, () =>
+      this.rescoreMarker.markSkillHolders(ids, () => this.skillsRepository.approveMany(ids)),
+    );
+    for (const skill of skills) {
+      await this.recordAudit(actorId, "CATALOG_ENTRY_APPROVED", skill.id, `Duyệt kỹ năng "${skill.name}"`, {
+        bulk: true,
+      });
+    }
+    return { count: skills.length };
+  }
+
+  async bulkReject(actorId: string, ids: string[]): Promise<BulkSkillResult> {
+    const skills = await this.requireAllPending(ids);
+    await this.runBulk(skills, () =>
+      this.rescoreMarker.markSkillHolders(ids, () => this.skillsRepository.rejectMany(ids)),
+    );
+    for (const skill of skills) {
+      await this.recordAudit(actorId, "CATALOG_ENTRY_REJECTED", skill.id, `Từ chối kỹ năng "${skill.name}"`, {
+        bulk: true,
+      });
+    }
+    return { count: skills.length };
+  }
+
+  /** Mỗi nguồn có đích riêng; gộp chung một đích khi mọi targetId giống nhau. Kiểm cặp trùng / tự gộp ở DTO. */
+  async bulkMerge(actorId: string, items: Array<{ sourceId: string; targetId: string }>): Promise<BulkSkillResult> {
+    const sourceIds = items.map((item) => item.sourceId);
+    const sources = await this.requireAllPending(sourceIds);
+
+    const targetIds = [...new Set(items.map((item) => item.targetId))];
+    const targets = await this.skillsRepository.findManyByIds(targetIds);
+    if (targets.length !== targetIds.length) {
+      throw new AppError(404, "Không tìm thấy kỹ năng đích");
+    }
+    // Cùng lý do với merge(): đích chờ duyệt tạo chuỗi PENDING → PENDING.
+    const unapproved = targets.filter((target) => target.status !== "APPROVED");
+    if (unapproved.length > 0) {
+      throw new AppError(409, `Chỉ gộp được vào kỹ năng đã duyệt: ${joinNames(unapproved)}`);
+    }
+
+    await this.runBulk([...sources, ...targets], () =>
+      this.rescoreMarker.markSkillHolders(sourceIds, () => this.skillsRepository.mergeMany(items, "ADMIN_MERGE")),
+    );
+
+    const byId = new Map([...sources, ...targets].map((skill) => [skill.id, skill]));
+    for (const { sourceId, targetId } of items) {
+      await this.recordAudit(
+        actorId,
+        "CATALOG_ENTRY_MERGED",
+        sourceId,
+        `Gộp kỹ năng "${byId.get(sourceId)?.name}" vào "${byId.get(targetId)?.name}"`,
+        { targetId, bulk: true },
+      );
+    }
+    return { count: items.length };
+  }
+
+  /** Có mục không tồn tại hoặc không còn chờ duyệt thì 409 kèm tên (mục đã xoá thì không còn tên để báo). */
+  private async requireAllPending(ids: string[]): Promise<Skill[]> {
+    const found = await this.skillsRepository.findManyByIds(ids);
+    const byId = new Map(found.map((skill) => [skill.id, skill]));
+    const missing = ids.filter((id) => !byId.has(id));
+    const handled = found.filter((skill) => skill.status !== "PENDING");
+    if (missing.length > 0 || handled.length > 0) {
+      throw staleSkillsError(handled, missing.length);
+    }
+    return ids.map((id) => byId.get(id)!);
+  }
+
+  private async runBulk(known: Skill[], action: () => Promise<void>): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      if (!(error instanceof SkillsChangedError)) throw error;
+      const byId = new Map(known.map((skill) => [skill.id, skill]));
+      const named = error.skillIds.flatMap((id) => byId.get(id) ?? []);
+      throw staleSkillsError(named, error.skillIds.length - named.length);
+    }
+  }
+
   private recordAudit(
     actorId: string,
     action: "CATALOG_ENTRY_APPROVED" | "CATALOG_ENTRY_REJECTED" | "CATALOG_ENTRY_MERGED",
@@ -125,6 +214,18 @@ export class SkillsService {
     }
     return skill;
   }
+}
+
+function joinNames(skills: Array<{ name: string }>): string {
+  return skills.map((skill) => skill.name).join(", ");
+}
+
+function staleSkillsError(named: Array<{ name: string }>, unnamedCount: number): AppError {
+  const parts = [
+    ...(named.length > 0 ? [`Các kỹ năng sau đã được xử lý: ${joinNames(named)}.`] : []),
+    ...(unnamedCount > 0 ? [`${unnamedCount} kỹ năng không còn tồn tại.`] : []),
+  ];
+  return new AppError(409, `${parts.join(" ")} Tải lại danh sách rồi thử lại.`);
 }
 
 export function toAdminSkillDto(row: AdminSkillRow): AdminSkillDto {

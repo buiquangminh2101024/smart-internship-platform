@@ -19,6 +19,7 @@ import {
   type StatusChangeTarget,
 } from "../../../src/modules/applications/applications.repository";
 import { ApplicationsService, canTransition, defaultSort } from "../../../src/modules/applications/applications.service";
+import { toEmployerApplicationListItem } from "../../../src/modules/applications/application.mapper";
 
 const EMPLOYER = { employerId: "emp-1", userId: "user-emp-1", companyId: "co-1" };
 const TX = { tx: true };
@@ -36,7 +37,14 @@ function row(id: string): CompanyApplicationRow {
     jobPostTitle: "Thực tập sinh Frontend",
     jobPostStatus: "PUBLISHED",
     awaitingSchedule: false,
+    nextInterviewId: null,
     nextInterviewAt: null,
+    nextInterviewDurationMinutes: null,
+    nextInterviewMode: null,
+    nextInterviewLocation: null,
+    nextInterviewNote: null,
+    nextInterviewCreatedById: null,
+    nextInterviewCreatedAt: null,
     lastInterviewAt: null,
     requiredMatched: 3,
     requiredTotal: 4,
@@ -97,7 +105,7 @@ function buildService(options: Options = {}) {
             status: item.status,
             jobPostId: item.jobPostId,
             jobPost: { title: item.jobPostTitle, company: { name: item.companyName } },
-            candidate: { userId: item.candidateUserId },
+            candidate: { user: { id: item.candidateUserId } },
           }
         : null;
     },
@@ -309,6 +317,35 @@ test("hàng trả về đủ trường, ngày dạng ISO, skillMatch giữ nguy�
   assert.deepEqual(first.candidate, { id: "cand-a-1", fullName: "Ứng viên a-1", avatarUrl: null, universityName: "Đại học Bách khoa" });
   assert.deepEqual(first.skillMatch, { requiredMatched: 3, requiredTotal: 4, optionalMatched: 1, optionalTotal: 2 });
   assert.equal(first.nextInterviewAt, null);
+  assert.equal(first.nextInterview, null);
+});
+
+test("dòng có lịch sắp tới: nextInterview đủ trường để đổi lịch, nextInterviewAt bằng giờ của lịch", () => {
+  const item = toEmployerApplicationListItem({
+    ...row("a-9"),
+    status: "INTERVIEWING",
+    nextInterviewId: "iv-1",
+    nextInterviewAt: new Date("2026-12-24T02:00:00Z"),
+    nextInterviewDurationMinutes: 60,
+    nextInterviewMode: "ONLINE",
+    nextInterviewLocation: "https://meet.example.com/abc",
+    nextInterviewNote: null,
+    nextInterviewCreatedById: "user-emp-1",
+    nextInterviewCreatedAt: new Date("2026-12-20T08:00:00Z"),
+  });
+  assert.equal(item.nextInterviewAt, "2026-12-24T02:00:00.000Z");
+  assert.deepEqual(item.nextInterview, {
+    id: "iv-1",
+    scheduledAt: "2026-12-24T02:00:00.000Z",
+    durationMinutes: 60,
+    mode: "ONLINE",
+    location: "https://meet.example.com/abc",
+    note: null,
+    status: "SCHEDULED",
+    cancelReason: null,
+    createdById: "user-emp-1",
+    createdAt: "2026-12-20T08:00:00.000Z",
+  });
 });
 
 // ─── Đổi trạng thái hàng loạt ───────────────────────────────────────────────

@@ -1,207 +1,113 @@
 "use client";
 
-import { useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { useEmployerApplication, useUpdateApplicationStatus, useUpdateApplicationEvaluation } from "@/hooks/useApplications";
+import Link from "next/link";
+import { useCallback, useState } from "react";
+import { useParams } from "next/navigation";
+import { ApiError } from "@/lib/api-client";
+import { useEmployerApplication } from "@/hooks/useApplications";
 import { useEmployerApplicationMatch } from "@/hooks/useJobMatch";
 import { JobMatchCard, JobMatchCardSkeleton } from "@/components/jobs/JobMatchCard";
 import { ApplicationInterviewsCard } from "@/components/interviews/ApplicationInterviewsCard";
 import { Card } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
-import { InvitedBadge } from "@/components/applications/ApplicationRow";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import type { ApplicationStatus } from "@sip/shared-types";
-import { APPLICATION_STATUS_LABEL, isFinalApplicationStatus } from "@/lib/application-status";
+import { ToastViewport, type ToastData } from "@/components/ui/Toast";
+import { BlockError, BlockSkeleton } from "@/components/dashboard/BlockState";
+import { ApplicationDetailHeader } from "@/components/applications/detail/ApplicationDetailHeader";
+import { CandidateSummaryCard, CoverLetterCard } from "@/components/applications/detail/CandidateSummaryCard";
+import { EvaluationCard } from "@/components/applications/detail/EvaluationCard";
+import { NextStepCard } from "@/components/applications/detail/NextStepCard";
 
+let toastIdCounter = 0;
+
+function useToast() {
+  const [toasts, setToasts] = useState<ToastData[]>([]);
+  const push = useCallback((tone: ToastData["tone"], message: string) => {
+    const id = ++toastIdCounter;
+    setToasts((prev) => [...prev, { id, tone, message }]);
+  }, []);
+  const dismiss = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+  return { toasts, push, dismiss };
+}
+
+const SHELL = "mx-auto flex w-full max-w-[1240px] flex-col gap-6 p-5 text-[15px] text-text-body sm:p-7";
+
+/**
+ * Chi tiết hồ sơ (employer-application-pages mục 6). Từ `lg`: trái là ứng viên, thư và CV,
+ * mức độ phù hợp, đánh giá; phải (dính khi cuộn) là bước tiếp theo và lịch phỏng vấn.
+ * Dưới `lg` là một cột theo đúng thứ tự DOM: bước tiếp theo và lịch lên trước.
+ */
 export default function EmployerApplicationDetailPage() {
-  const params = useParams();
-  const router = useRouter();
-  const id = params.id as string;
-  
-  const { data: application, isLoading, isError } = useEmployerApplication(id);
-  const statusMutation = useUpdateApplicationStatus();
-  const evaluationMutation = useUpdateApplicationEvaluation();
+  const params = useParams<{ id: string }>();
+  const id = params.id;
+  const { toasts, push, dismiss } = useToast();
+  const query = useEmployerApplication(id);
   const match = useEmployerApplicationMatch(id);
+  const application = query.data;
 
-  const [notes, setNotes] = useState("");
-  const [rating, setRating] = useState<number>(0);
-  const [isEditingEval, setIsEditingEval] = useState(false);
-  const [dialog, setDialog] = useState<{ isOpen: boolean; title: string; message: string; type: "success" | "error" }>({ isOpen: false, title: "", message: "", type: "success" });
+  if (query.isPending) {
+    return (
+      <div className={SHELL} aria-busy="true">
+        <BlockSkeleton height={96} />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="flex flex-col gap-6">
+            <BlockSkeleton height={280} />
+            <BlockSkeleton height={200} />
+          </div>
+          <div className="flex flex-col gap-6">
+            <BlockSkeleton height={260} />
+            <BlockSkeleton height={160} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-  const handleStatusChange = async (newStatus: ApplicationStatus) => {
-    try {
-      await statusMutation.mutateAsync({ id, data: { status: newStatus } });
-      setDialog({ isOpen: true, title: "Thành công", message: "Cập nhật trạng thái thành công!", type: "success" });
-    } catch (err: unknown) {
-      setDialog({ isOpen: true, title: "Lỗi", message: err instanceof Error ? err.message : "Không thể cập nhật trạng thái", type: "error" });
-    }
-  };
-
-  const handleSaveEvaluation = async () => {
-    try {
-      await evaluationMutation.mutateAsync({ 
-        id, 
-        data: { 
-          employerNotes: notes || null, 
-          rating: rating || null 
-        } 
-      });
-      setIsEditingEval(false);
-      setDialog({ isOpen: true, title: "Thành công", message: "Đã lưu đánh giá nội bộ.", type: "success" });
-    } catch (err: unknown) {
-      setDialog({ isOpen: true, title: "Lỗi", message: err instanceof Error ? err.message : "Lỗi lưu đánh giá.", type: "error" });
-    }
-  };
-
-  if (isLoading) return <div className="p-10">Đang tải...</div>;
-  if (isError || !application) return <div className="p-10">Lỗi không tìm thấy ứng viên.</div>;
-  // Trạng thái cuối (gồm Tin đã đóng) không chuyển tiếp được; server cũng chặn.
-  const isFinal = isFinalApplicationStatus(application.status);
+  if (query.isError || !application) {
+    const notFound = query.error instanceof ApiError && (query.error.status === 404 || query.error.status === 403);
+    return (
+      <div className={SHELL}>
+        {notFound ? (
+          <Card padding="md" className="flex flex-col items-start gap-3">
+            <p className="text-text-strong">Không tìm thấy hồ sơ này hoặc hồ sơ không thuộc công ty bạn.</p>
+            <Link href="/employer/applications" className="font-semibold text-brand-700 hover:underline">
+              Về trang Ứng viên
+            </Link>
+          </Card>
+        ) : (
+          <BlockError what="hồ sơ" onRetry={() => void query.refetch()} retrying={query.isFetching} />
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="secondary" onClick={() => router.back()}>Quay lại danh sách</Button>
-        <h1 className="text-2xl font-bold">Chi tiết ứng viên</h1>
-        <Badge tone={APPLICATION_STATUS_LABEL[application.status].tone}>
-          {APPLICATION_STATUS_LABEL[application.status].label}
-        </Badge>
-        <InvitedBadge invitation={application.invitation} />
-      </div>
-      {application.status === "JOB_CLOSED" ? (
-        <p className="text-sm text-text-muted">Tin đã ngừng nhận hồ sơ. Hồ sơ này không đổi trạng thái được nữa.</p>
-      ) : null}
+    <div className={SHELL}>
+      <ApplicationDetailHeader application={application} notify={push} />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="md:col-span-2 space-y-6">
-          <Card padding="lg">
-            <h2 className="text-xl font-bold mb-4">Thông tin hồ sơ</h2>
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <span className="text-gray-600 font-medium mr-2">Tên:</span>
-                <span>{application.candidate?.user?.email}</span>
-              </div>
-              <Button as="a" href={`/employer/candidates/${application.candidateId}`} variant="secondary" size="sm">
-                Xem hồ sơ trực tuyến
-              </Button>
-            </div>
-            
-            <div className="mb-6">
-              <h3 className="font-semibold text-gray-700 mb-2">Thư xin việc:</h3>
-              <div className="bg-gray-50 p-4 rounded whitespace-pre-wrap">
-                {application.coverLetter || "Không có thư xin việc"}
-              </div>
-            </div>
-
-            <div>
-              <h3 className="font-semibold text-gray-700 mb-2">CV Đính kèm:</h3>
-              <div className="flex items-center gap-4 p-4 border rounded">
-                <span className="font-medium">{application.cv?.fileName}</span>
-                <a href={application.cv?.fileUrl} target="_blank" rel="noopener noreferrer" className="text-sm border rounded px-3 py-1 hover:bg-gray-50">
-                  Xem PDF
-                </a>
-              </div>
-            </div>
-          </Card>
-
-          {match.isLoading ? (
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
+        <div className="flex flex-col gap-6 lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1">
+          <NextStepCard application={application} notify={push} />
+          <ApplicationInterviewsCard application={application} />
+        </div>
+        <div className="flex flex-col gap-6 lg:col-start-1 lg:row-start-1">
+          <CandidateSummaryCard candidate={application.candidate} />
+          <CoverLetterCard coverLetter={application.coverLetter} cv={application.cv} />
+          {match.isPending ? (
             <JobMatchCardSkeleton />
           ) : match.data ? (
             <JobMatchCard result={match.data} audience="employer" />
           ) : (
-            <Card padding="lg">
-              <p className="text-sm text-text-muted">Mức độ phù hợp: —</p>
+            <Card as="section" padding="sm" className="sm:p-6">
+              <h2 className="text-base font-bold text-text-strong">Mức độ phù hợp với tin</h2>
+              <p className="mt-1 text-text-muted">Chưa chấm được mức độ phù hợp của hồ sơ này.</p>
             </Card>
           )}
-        </div>
-
-        <div className="space-y-6">
-          <ApplicationInterviewsCard application={application} />
-
-          <Card padding="md">
-            <h3 className="font-bold mb-4">Chuyển trạng thái</h3>
-            <div className="grid grid-cols-1 gap-2">
-              <Button disabled={isFinal || application.status === "REVIEWING"} variant="secondary" onClick={() => handleStatusChange("REVIEWING")}>Đang xem xét</Button>
-              <Button disabled={isFinal || application.status === "SHORTLISTED"} variant="secondary" onClick={() => handleStatusChange("SHORTLISTED")}>Lọt vào vòng trong</Button>
-              <Button disabled={isFinal || application.status === "INTERVIEWING"} variant="secondary" onClick={() => handleStatusChange("INTERVIEWING")}>Phỏng vấn</Button>
-              <Button disabled={isFinal || application.status === "ACCEPTED"} variant="primary" onClick={() => handleStatusChange("ACCEPTED")}>Nhận (Accepted)</Button>
-              <Button disabled={isFinal || application.status === "REJECTED"} variant="danger" onClick={() => handleStatusChange("REJECTED")}>Từ chối (Rejected)</Button>
-            </div>
-            
-            <hr className="my-4" />
-            <h3 className="font-bold mb-4">Liên hệ</h3>
-            <Button
-              variant="secondary"
-              icon="messages-square"
-              fullWidth
-              onClick={async () => {
-                try {
-                  const { apiFetch } = await import("@/lib/api-client");
-                  const res = await apiFetch<{ id: string }>("employer", "/conversations", {
-                    method: "POST",
-                    body: JSON.stringify({ 
-                      jobPostId: application.jobPostId, 
-                      candidateId: application.candidateId 
-                    })
-                  });
-                  router.push(`/employer/messages?conversationId=${res.id}`);
-                } catch (err: unknown) {
-                  setDialog({ isOpen: true, title: "Lỗi", message: err instanceof Error ? err.message : "Không thể tạo hội thoại", type: "error" });
-                }
-              }}
-            >
-              Nhắn tin cho ứng viên
-            </Button>
-          </Card>
-
-          <Card padding="md">
-            <h3 className="font-bold mb-4">Đánh giá nội bộ</h3>
-            {!isEditingEval ? (
-              <div className="space-y-4">
-                <div>
-                  <span className="text-gray-600 text-sm font-semibold block mb-1">Đánh giá (1-5):</span>
-                  <span>{application.rating || "Chưa đánh giá"}</span>
-                </div>
-                <div>
-                  <span className="text-gray-600 text-sm font-semibold block mb-1">Ghi chú:</span>
-                  <p className="whitespace-pre-wrap text-sm">{application.employerNotes || "Không có ghi chú."}</p>
-                </div>
-                <Button variant="secondary" size="sm" onClick={() => {
-                  setNotes(application.employerNotes || "");
-                  setRating(application.rating || 0);
-                  setIsEditingEval(true);
-                }}>Chỉnh sửa</Button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm mb-1">Điểm đánh giá (1-5)</label>
-                  <input type="number" min="1" max="5" value={rating || ""} onChange={e => setRating(parseInt(e.target.value))} className="border rounded px-2 py-1 w-full" />
-                </div>
-                <div>
-                  <label className="block text-sm mb-1">Ghi chú (chỉ nội bộ công ty xem)</label>
-                  <textarea value={notes} onChange={e => setNotes(e.target.value)} className="border rounded px-2 py-1 w-full h-24" />
-                </div>
-                <div className="flex gap-2">
-                  <Button variant="primary" size="sm" onClick={handleSaveEvaluation}>Lưu</Button>
-                  <Button variant="secondary" size="sm" onClick={() => setIsEditingEval(false)}>Hủy</Button>
-                </div>
-              </div>
-            )}
-          </Card>
+          <EvaluationCard application={application} notify={push} />
         </div>
       </div>
-      
-      <ConfirmDialog
-        isOpen={dialog.isOpen}
-        title={dialog.title}
-        message={dialog.message}
-        isDestructive={dialog.type === "error"}
-        hideCancel
-        onConfirm={() => setDialog(prev => ({ ...prev, isOpen: false }))}
-        onCancel={() => setDialog(prev => ({ ...prev, isOpen: false }))}
-      />
+
+      <ToastViewport toasts={toasts} onDismiss={dismiss} />
     </div>
   );
 }

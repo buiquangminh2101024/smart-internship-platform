@@ -63,6 +63,9 @@ function mergeInterviews(current: ApplicationInterview[], change: InterviewChang
   return [...byId.values()].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.id.localeCompare(b.id));
 }
 
+/** Khối chứa nút "Đặt lịch phỏng vấn": thẻ "Bước tiếp theo" cuộn tới và focus nút trong khối. */
+export const SCHEDULE_BLOCK_ID = "application-schedule-interview";
+
 /**
  * Khối "Lịch phỏng vấn" ở trang chi tiết hồ sơ: buổi sắp tới (đổi / huỷ), nút
  * đặt lịch khi hồ sơ đặt lịch được, và lịch sử (buổi đã diễn ra, buổi đã huỷ).
@@ -120,10 +123,10 @@ export function ApplicationInterviewsCard({ application }: { application: Employ
   return (
     <Card padding="md" as="section" aria-labelledby="application-interviews-title" className="text-sm">
       <div ref={cardRef} className="flex flex-col gap-3">
-        <h3 id="application-interviews-title" className="flex items-center gap-2 font-bold text-text-strong">
+        <h2 id="application-interviews-title" className="flex items-center gap-2 text-base font-bold text-text-strong">
           <Icon name="calendar-clock" size={18} className="text-brand-600" />
           Lịch phỏng vấn
-        </h3>
+        </h2>
 
         {upcoming.map((interview) => (
           <div key={interview.id} className="flex flex-col gap-2 rounded-[10px] border border-brand-100 bg-brand-50 px-3.5 py-3">
@@ -177,14 +180,14 @@ export function ApplicationInterviewsCard({ application }: { application: Employ
 
         {upcoming.length === 0 ? (
           schedulable ? (
-            <div className="flex flex-col items-start gap-2">
+            <div id={SCHEDULE_BLOCK_ID} className="flex flex-col items-start gap-2">
               <p className="text-text-muted">Hồ sơ chưa có lịch phỏng vấn sắp tới.</p>
               <DashButton size="sm" icon="calendar-plus" onClick={startScheduling}>
                 Đặt lịch phỏng vấn
               </DashButton>
             </div>
           ) : (
-            <p className="text-text-muted">Chỉ đặt lịch được khi hồ sơ ở bước Lọt vào vòng trong.</p>
+            <p className="text-text-muted">Chỉ đặt lịch được khi hồ sơ ở bước Vào danh sách rút gọn hoặc Mời phỏng vấn.</p>
           )
         ) : null}
 

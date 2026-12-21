@@ -1,4 +1,4 @@
-﻿import type { CandidateApplicationSummary, EmployerApplicationDetail, EmployerApplicationListItem, CvRecord } from "@sip/shared-types";
+﻿import type { ApplicationInterview, CandidateApplicationSummary, EmployerApplicationCandidate, EmployerApplicationDetail, EmployerApplicationListItem, CvRecord } from "@sip/shared-types";
 import type { ApplicationWithCandidateRelations, ApplicationWithEmployerRelations, CompanyApplicationRow } from "./applications.repository";
 import { toJobPostDto } from "../job-posts/job-post.mapper";
 import { matchBand } from "../application-automation/application-automation.policy";
@@ -30,6 +30,41 @@ export function toCandidateApplicationSummary(app: ApplicationWithCandidateRelat
   };
 }
 
+/** Liệt kê từng trường: thêm trường vào select không tự lộ ra API. */
+export function toEmployerApplicationCandidate(candidate: ApplicationWithEmployerRelations["candidate"]): EmployerApplicationCandidate {
+  return {
+    id: candidate.id,
+    fullName: candidate.fullName,
+    headline: candidate.headline,
+    bio: candidate.bio,
+    phone: candidate.phone,
+    avatarUrl: candidate.avatarUrl,
+    city: candidate.city ? { id: candidate.city.id, name: candidate.city.name } : null,
+    user: { id: candidate.user.id, email: candidate.user.email },
+    educations: candidate.educations.map((e) => ({
+      id: e.id,
+      universityName: e.university?.name ?? null,
+      majorName: e.major?.name ?? null,
+      degree: e.degree,
+      startYear: e.startYear,
+      endYear: e.endYear,
+      isCurrent: e.isCurrent,
+    })),
+    skills: candidate.skills.map((s) => ({ skillId: s.skillId, name: s.skill.name, yearsOfExperience: s.yearsOfExperience })),
+    workExperiences: candidate.workExperiences.map((w) => ({
+      id: w.id,
+      company: w.company,
+      position: w.position,
+      startDate: w.startDate?.toISOString() ?? null,
+      endDate: w.endDate?.toISOString() ?? null,
+      isCurrent: w.isCurrent,
+    })),
+    projects: candidate.projects.map((p) => ({ id: p.id, name: p.name })),
+    certificates: candidate.certificates.map((c) => ({ id: c.id, name: c.name, issuer: c.issuer })),
+    awards: candidate.awards.map((a) => ({ id: a.id, name: a.name })),
+  };
+}
+
 export function toEmployerApplicationDetail(app: ApplicationWithEmployerRelations): EmployerApplicationDetail {
   return {
     id: app.id,
@@ -46,18 +81,26 @@ export function toEmployerApplicationDetail(app: ApplicationWithEmployerRelation
     jobPost: toJobPostDto(app.jobPost as any),
     cv: toCvRecord(app.cv),
     invitation: app.invitation ? { id: app.invitation.id, source: app.invitation.source } : null,
-    candidate: {
-      ...app.candidate,
-      createdAt: app.candidate.createdAt.toISOString(),
-      updatedAt: app.candidate.updatedAt.toISOString(),
-      dateOfBirth: app.candidate.dateOfBirth?.toISOString() ?? null,
-      user: {
-        ...app.candidate.user,
-        createdAt: app.candidate.user.createdAt.toISOString(),
-        updatedAt: app.candidate.user.updatedAt.toISOString(),
-        emailVerifiedAt: app.candidate.user.emailVerifiedAt?.toISOString() ?? null,
-      }
-    } as any,
+    candidate: toEmployerApplicationCandidate(app.candidate),
+  };
+}
+
+/** Cột `nextInterview*` của dòng thành lịch; thiếu id hoặc giờ thì không có lịch. */
+function toNextInterview(row: CompanyApplicationRow): ApplicationInterview | null {
+  if (!row.nextInterviewId || !row.nextInterviewAt || !row.nextInterviewMode || !row.nextInterviewCreatedById || !row.nextInterviewCreatedAt) {
+    return null;
+  }
+  return {
+    id: row.nextInterviewId,
+    scheduledAt: row.nextInterviewAt.toISOString(),
+    durationMinutes: row.nextInterviewDurationMinutes ?? 45,
+    mode: row.nextInterviewMode,
+    location: row.nextInterviewLocation,
+    note: row.nextInterviewNote,
+    status: "SCHEDULED",
+    cancelReason: null,
+    createdById: row.nextInterviewCreatedById,
+    createdAt: row.nextInterviewCreatedAt.toISOString(),
   };
 }
 
@@ -76,6 +119,7 @@ export function toEmployerApplicationListItem(row: CompanyApplicationRow): Emplo
     awaitingSchedule: row.awaitingSchedule,
     invitation: row.invitationId && row.invitationSource ? { id: row.invitationId, source: row.invitationSource } : null,
     nextInterviewAt: row.nextInterviewAt?.toISOString() ?? null,
+    nextInterview: toNextInterview(row),
     lastInterviewAt: row.lastInterviewAt?.toISOString() ?? null,
     skillMatch: {
       requiredMatched: row.requiredMatched,

@@ -287,7 +287,7 @@ function EmployerJobDetail({ params }: { params: Promise<{ id: string }> }) {
                 <span className="text-2xl font-bold">{job.applicationCount}</span>
                 <span className="text-sm text-text-muted">hồ sơ</span>
               </div>
-              <Button as="a" href={`/employer/jobs/${job.id}/applications`} variant="secondary" className="w-full">
+              <Button as="a" href={`/employer/applications?job=${encodeURIComponent(job.id)}&sort=match`} variant="secondary" className="w-full">
                 Xem danh sách
               </Button>
               {/* B3 — tin nháp/chờ duyệt chưa thể có lời mời nào. Chỉ người đăng tin tìm / mời được
